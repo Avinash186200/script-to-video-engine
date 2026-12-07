@@ -3,6 +3,17 @@
 All notable changes to this repository are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.4.0] - 2026-12-07
+
+### Added
+- `videoengine.shorts_standard`: hook check (word limit per language, no "X vs Y" hooks), spoken and description
+  call to action added once, the about sentence, and a tag builder capped at YouTube Studio's 500-character limit
+  as Studio counts it (characters + commas + 2 per tag with a space). Every string is data:
+  `examples/shorts_standard.example.json`.
+- `videoengine.daily_cap`: per-language daily upload cap with priority classes, overflow carry and slot lists,
+  over a CSV queue (`examples/upload_queue.example.csv`). Dry run by default; `--write` rewrites the queue.
+- `tests/test_shorts_standard.py`, `tests/test_daily_cap.py` and two new sections in `docs/growth-tooling.md`.
+
 ## [1.3.0] - 2026-11-17
 
 ### Added

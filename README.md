@@ -155,6 +155,8 @@ python -m videoengine.growth pinned --config channel.json                # one p
 python -m videoengine.batch_shorts examples/shorts_batch.example.json --out shorts/   # many Short scripts from one spec
 python -m videoengine.upload_prep --scripts shorts --config channel.json # rendered Shorts -> upload/shorts/
 python -m videoengine.lessons --lessons examples/lessons --out site/lessons  # Markdown lesson pages + index
+python -m videoengine.shorts_standard hook "Never paste these 3 things"   # Shorts standard: hook, CTA, tags
+python -m videoengine.daily_cap examples/upload_queue.example.csv --start 2026-01-05 --cap en=2 --slots en=09:30,11:00   # daily upload cap
 ```
 
 | Tool | Input | Output |
@@ -167,6 +169,8 @@ python -m videoengine.lessons --lessons examples/lessons --out site/lessons  # M
 | `batch_shorts` | JSON spec | one Short script per entry (+ covers) |
 | `upload_prep` | Short scripts + renders | `.mp4`, `.srt`, `.txt` metadata per Short |
 | `lessons` | lesson scripts (+ `youtube.txt` chapters) | one Markdown page per lesson + index |
+| `shorts_standard` | hook text, or specific tag phrases (+ a standard JSON) | hook problems, or capped tags with the Studio char count |
+| `daily_cap` | CSV upload queue + caps, slots, priority order | per-day counts and moves (`--write` rewrites the queue) |
 
 Which long video a Short links to is looked up from data: the script's `related_video`, then the config by id or
 number prefix, then `source_episode`, then a default. A Short with no match is still prepared, without the link.
@@ -187,8 +191,10 @@ videoengine/
     batch_shorts.py Short scripts from one JSON spec
     upload_prep.py  rendered Shorts -> upload folder with metadata
     lessons.py      Markdown lesson pages from lesson scripts
+    shorts_standard.py  Shorts hook check, call to action, about line, Studio tag count
+    daily_cap.py    per-language daily upload cap over a CSV queue
 examples/           lesson_example.py · short_example.py · lessons/ · shorts/ · *.example.csv/json inputs
-tests/              test_check_mode.py (rendering) · test_growth_tools.py (pure functions)
+tests/              test_check_mode.py (rendering) · test_growth_tools.py, test_shorts_standard.py, test_daily_cap.py
 docs/               README.md (index) · how-it-works.md · growth-tooling.md · the four preview images
 channel.example.json  copy to channel.json (git-ignored) for the growth tools
 output/             created by the engines, git-ignored
