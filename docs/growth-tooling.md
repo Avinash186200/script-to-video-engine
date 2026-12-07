@@ -132,6 +132,27 @@ python -m videoengine.shorts_standard --config examples/shorts_standard.example.
     tags "upi fraud,upi scam" --group scam                                # tags + Studio char count
 ```
 
+## Daily cap for the upload queue
+
+`videoengine.daily_cap` keeps a queue to at most N new uploads per language per day. The queue is a CSV with the
+header `when,item,lang,class,note` (`examples/upload_queue.example.csv`):
+
+- From `--start` on, each day and language keeps its best `--cap` rows: priority class first (`--order`, best
+  first; unknown classes last), then the earliest original date, then queue order. The rest carry to the next day
+  with room.
+- A row that stays on its own day keeps its time. A moved row, or one whose time is already taken, gets the first
+  free time in the language's `--slots` list.
+- Class `fixed` (for example, setting an old video private at a set time) is not an upload: it never moves and does
+  not count. Rows before `--start` and rows in a language with no cap are never touched.
+
+```bash
+python -m videoengine.daily_cap examples/upload_queue.example.csv --start 2026-01-05 --cap en=2 --cap hi=2 --slots en=09:30,11:00,12:30 --slots hi=18:30,19:30,20:30 --order news,trend,general,swap
+# 2026-01-05 en 2 ... 5 moved
+#    tip_01_en  2026-01-05 09:30 -> 2026-01-06 09:30
+```
+
+It is a dry run unless you add `--write`, which rewrites the file sorted by time. Running it again moves nothing.
+
 ## Sample inputs
 
 - `examples/lessons/arch_evolution.py`: a full ten-minute lesson on how AI assistant architecture evolves.
@@ -144,4 +165,5 @@ python -m videoengine.shorts_standard --config examples/shorts_standard.example.
 lookup, description building and checks, spec validation and generated script source, hook checks, title checks,
 the CTR test verdicts, pinned-comment templating and lesson page building. `tests/test_shorts_standard.py` covers
 the Shorts standard: config merge, hook rules, call-to-action and about placement, the Studio tag count and the
-tag builder. No rendering, no network.
+tag builder. `tests/test_daily_cap.py` covers the cap, priority,
+carry-over, slot rules and the CLI. No rendering, no network.
