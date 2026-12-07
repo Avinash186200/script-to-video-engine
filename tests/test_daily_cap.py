@@ -100,3 +100,17 @@ def test_cli_dry_run_then_write(tmp_path, capsys):
     assert dc.main(args) == 0 and "0 moved" in capsys.readouterr().out   # idempotent
     with pytest.raises(SystemExit):
         dc.main([str(q)])
+
+
+def test_unpadded_when_is_normalised(tmp_path):
+    p = tmp_path / "q.csv"
+    p.write_text("when,item,lang,class,note\n2026-1-5 9:30,a,en,,\n2026-01-05 11:00,b,en,,\n", encoding="utf-8")
+    rows = dc.read_queue(p)
+    assert rows[0].when == "2026-01-05 09:30"
+    moves = dc.schedule(rows, {"en": 1}, {"en": ["09:30"]}, [], "2026-01-05")
+    assert len(moves) == 1 and by_item(rows)["b"] == "2026-01-06 09:30"
+
+
+def test_repeated_slots_count_once():
+    with pytest.raises(ValueError, match="slots"):
+        dc.schedule([], {"en": 2}, {"en": ["09:30", "09:30"]}, [], "2026-02-01")

@@ -109,6 +109,7 @@ def with_spoken_cta(close: str, lang: str = "en", std: dict | None = None) -> st
 def with_desc_cta(desc: str, lang: str = "en", std: dict | None = None) -> str:
     """Description with the one call-to-action line just above the hashtag paragraph (or at the end)."""
     cta = _lang(std or DEFAULTS, lang)["desc_cta"]
+    desc = desc.replace("\r\n", "\n")
     if cta in desc:
         return desc
     paras = desc.rstrip().split("\n\n") if desc.strip() else []
@@ -124,6 +125,7 @@ def with_about(desc: str, group: str, lang: str = "en", std: dict | None = None)
     """
     std = std or DEFAULTS
     line = std.get("about", {}).get(group, {}).get(lang)
+    desc = desc.replace("\r\n", "\n")
     if not line or line in desc:
         return desc
     ctas = {v.get("desc_cta") for v in std["languages"].values()}

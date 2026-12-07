@@ -132,6 +132,9 @@ python -m videoengine.shorts_standard --config examples/shorts_standard.example.
     tags "upi fraud,upi scam" --group scam                                # tags + Studio char count
 ```
 
+With only two specific phrases the example prints 13 tags and a warning that 16 are needed: give more specific
+phrases or add broad words to the config.
+
 ## Daily cap for the upload queue
 
 `videoengine.daily_cap` keeps a queue to at most N new uploads per language per day. The queue is a CSV with the
@@ -143,7 +146,7 @@ header `when,item,lang,class,note` (`examples/upload_queue.example.csv`):
 - A row that stays on its own day keeps its time. A moved row, or one whose time is already taken, gets the first
   free time in the language's `--slots` list.
 - Class `fixed` (for example, setting an old video private at a set time) is not an upload: it never moves and does
-  not count. Rows before `--start` and rows in a language with no cap are never touched.
+  not count or block a slot time. Rows before `--start` and rows in a language with no cap are never touched.
 
 ```bash
 python -m videoengine.daily_cap examples/upload_queue.example.csv --start 2026-01-05 --cap en=2 --cap hi=2 --slots en=09:30,11:00,12:30 --slots hi=18:30,19:30,20:30 --order news,trend,general,swap

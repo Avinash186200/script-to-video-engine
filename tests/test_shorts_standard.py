@@ -115,3 +115,8 @@ def test_cli(capsys):
                     "tags", "upi fraud,upi scam", "--group", "scam"]) == 0
     out = capsys.readouterr().out
     assert "upi fraud, upi scam, online fraud" in out and "/500 chars" in out
+
+
+def test_windows_line_endings():
+    cta = STD["languages"]["en"]["desc_cta"]
+    assert ss.with_desc_cta("Line one.\r\n\r\n#shorts", "en", STD) == f"Line one.\n\n{cta}\n\n#shorts"

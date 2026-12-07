@@ -10,7 +10,7 @@ The queue is a CSV file with a header row (see ``examples/upload_queue.example.c
 - ``lang``  a language with a cap; rows whose language has no cap are left alone.
 - ``class`` a priority class. Earlier in the priority order wins a slot; unknown classes go last.
   The ``fixed`` class (e.g. setting an old video private at a set time) is not an upload: it never moves and does
-  not count toward the cap.
+  not count toward the cap or block a slot time.
 - ``note``  free text, kept as is.
 
 From the start date on, each day and language keeps its ``cap`` best rows (priority class, then earliest original
@@ -59,8 +59,8 @@ def read_queue(path: str | Path) -> list[Row]:
         rows = []
         for n, r in enumerate(csv.DictReader(f), start=2):
             when = (r.get("when") or "").strip()
-            try:
-                dt.datetime.strptime(when, "%Y-%m-%d %H:%M")
+            try:  # rewrite to the zero-padded form, since dates are compared as text
+                when = dt.datetime.strptime(when, "%Y-%m-%d %H:%M").strftime("%Y-%m-%d %H:%M")
             except ValueError:
                 raise ValueError(f"line {n}: 'when' must be YYYY-MM-DD HH:MM, got {when!r}") from None
             rows.append(Row(when, (r.get("item") or "").strip(), (r.get("lang") or "").strip(),
@@ -82,6 +82,7 @@ def schedule(rows: list[Row], caps: dict[str, int], slots: dict[str, list[str]],
 
     Returns the moves as ``(item, old when, new when)``.
     """
+    slots = {lang: list(dict.fromkeys(ts)) for lang, ts in slots.items()}  # drop repeated times
     for lang, cap in caps.items():
         if cap < 1:
             raise ValueError(f"cap for {lang!r} must be at least 1")
