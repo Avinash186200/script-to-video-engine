@@ -95,6 +95,43 @@ chapters (from `output/<id>/youtube.txt` when the lesson has been built), the sl
 and previous/next links. A lesson with no `video_id` in the config gets a page without the watch link. Every page is
 checked against `banned_words.txt` before it is written.
 
+## Shorts standard: hook, call to action, tags
+
+`videoengine.shorts_standard` holds the checks every new Short goes through before upload:
+
+- **Hook first.** The first spoken line is the hook, at most `hook_max_words` words for its language (9 for
+  English by default). Use a warning or a "do this" hook ("Never paste these 3 things", "Lost your
+  marksheet?"). `check_hook` rejects "X vs Y" and "X versus Y" hooks: those were swiped away hardest in our own
+  retention numbers.
+- **One call to action, two places.** `with_spoken_cta` adds the spoken line once at the end of the close line;
+  `with_desc_cta` puts the description line once, just above the hashtag paragraph.
+- **About sentence.** `with_about` adds one natural sentence carrying the broad keywords of a group, above the call
+  to action and hashtags. Never a bare keyword list.
+- **Tags.** `build_tags` puts the best `specific_first` phrases first, then the broad words of the chosen groups
+  and `general`, then the remaining specific phrases, deduped without regard to case, until the cap.
+  `check_tags` flags too few tags, duplicates, empty tags and anything over the cap.
+
+The cap is YouTube Studio's 500-character tag limit, counted the way Studio counts it (measured in Studio):
+characters of every tag, plus 1 per comma between tags, plus 2 for each tag that contains a space, because Studio
+wraps it in quotes. So `["phone tips", "gk"]` costs 10 + 2 + 1 + 2 = 15. `tag_cost` does this sum.
+
+All text is data. The defaults are generic and English-only; copy `examples/shorts_standard.example.json` and
+pass it as `--config` or `VE_SHORTS_STANDARD`. `languages`, `broad` and `about` merge one level deep over the
+defaults.
+
+| Key | Meaning |
+|---|---|
+| `tag_cap`, `min_tags`, `specific_first` | Studio limit (500), minimum tag count (16), specific phrases before broad words (8) |
+| `languages.<lang>` | `hook_max_words`, `spoken_cta`, `desc_cta` |
+| `broad.<group>` | Broad keywords for a topic group; `general` is always added last |
+| `about.<group>.<lang>` | The one about sentence for that group and language |
+
+```bash
+python -m videoengine.shorts_standard hook "MCP vs function calling"      # exits 1 and says why
+python -m videoengine.shorts_standard --config examples/shorts_standard.example.json \
+    tags "upi fraud,upi scam" --group scam                                # tags + Studio char count
+```
+
 ## Sample inputs
 
 - `examples/lessons/arch_evolution.py`: a full ten-minute lesson on how AI assistant architecture evolves.
@@ -105,4 +142,6 @@ checked against `banned_words.txt` before it is written.
 
 `tests/test_growth_tools.py` covers the pure functions: config precedence, every step of the Short-to-episode
 lookup, description building and checks, spec validation and generated script source, hook checks, title checks,
-the CTR test verdicts, pinned-comment templating and lesson page building. No rendering, no network.
+the CTR test verdicts, pinned-comment templating and lesson page building. `tests/test_shorts_standard.py` covers
+the Shorts standard: config merge, hook rules, call-to-action and about placement, the Studio tag count and the
+tag builder. No rendering, no network.

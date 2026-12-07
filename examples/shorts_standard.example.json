@@ -1,0 +1,32 @@
+{
+  "tag_cap": 500,
+  "min_tags": 16,
+  "specific_first": 8,
+  "languages": {
+    "en": {
+      "hook_max_words": 9,
+      "spoken_cta": "Subscribe for one useful thing a day.",
+      "desc_cta": "New here? Subscribe for one useful thing a day."
+    },
+    "hi": {
+      "hook_max_words": 12,
+      "spoken_cta": "रोज़ एक काम की बात के लिए सब्सक्राइब करें।",
+      "desc_cta": "ऐसी काम की बातें रोज़ जानने के लिए subscribe करें।"
+    }
+  },
+  "broad": {
+    "general": ["general knowledge", "gk", "general awareness", "सामान्य ज्ञान", "useful tips", "kaam ki baat"],
+    "phone": ["phone tips", "mobile tips", "android tips", "smartphone tricks"],
+    "scam": ["online fraud", "cyber fraud", "scam alert", "cyber safety", "scam awareness"]
+  },
+  "about": {
+    "phone": {
+      "en": "Quick phone and Android tips in simple words.",
+      "hi": "फ़ोन और Android की काम की टिप्स, आसान भाषा में।"
+    },
+    "scam": {
+      "en": "How online fraud works, and how to stay safe, in simple words.",
+      "hi": "ऑनलाइन फ्रॉड से कैसे बचें, आसान भाषा में।"
+    }
+  }
+}
