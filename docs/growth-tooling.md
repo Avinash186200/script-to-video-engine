@@ -156,6 +156,37 @@ python -m videoengine.daily_cap examples/upload_queue.example.csv --start 2026-0
 
 It is a dry run unless you add `--write`, which rewrites the file sorted by time. Running it again moves nothing.
 
+## SEO update for scheduled videos
+
+Before a scheduled video goes public you may want to sharpen its title, description or tags. `videoengine.seo_update`
+shows exactly what such a pass would change, without changing anything. It reads every `jobs.json` under a
+folder (a list of jobs, or `{"jobs": [...]}`; each job needs an `id`) and a file of proposed changes, and writes a
+metadata-only diff: per video and field, the old and the new value, plus the checks the new value fails.
+
+- **Changes file.** JSON keyed by id (`{"<id>": {"title", "description", "tags", "keyword"}}`) or a list of objects
+  with an `id`; or a CSV with the header `id,title,description,tags,keyword` and comma-separated tags in the cell.
+  A missing field, a JSON `null` or an empty CSV cell means "no change".
+- **Normalising.** Titles and tags are trimmed and empty tags dropped; Windows line endings in descriptions become
+  `\n` and outer whitespace is trimmed. A field that is equal after that is left out, and so is a video with no
+  changed field. Tag entries also list what was `added` and `removed`.
+- **Checks on new values.** Titles use the same rules as `growth titles` (not empty, at most 100 characters, no
+  `<` or `>`, not all caps, no banned word). A `keyword` must sit in the first 60 characters of the new title;
+  `--require-keyword` makes one mandatory. `--no-question-titles` flags a title that is only a question (hashtags
+  aside). Descriptions: at most 5000 characters, no `<` or `>`. Tags: at most 500 characters as Studio counts them
+  (`shorts_standard.tag_cost`), no duplicates; `--min-tags N` adds a minimum.
+
+It only reads `jobs.json` files. It never opens a video file, never rewrites `jobs.json` and makes no API call:
+you apply the reviewed changes in YouTube Studio yourself.
+
+```bash
+python -m videoengine.seo_update examples/seo_update/videos examples/seo_update/changes.example.json
+python -m videoengine.seo_update examples/seo_update/videos examples/seo_update/changes.example.csv \
+    --no-question-titles --out output/seo_diff.json
+# 2 videos, 3 fields changed, 0 unchanged, 0 unknown ids, 0 issues -> output/seo_diff.json
+```
+
+The exit code is 1 when any check fails or a change names an id that is not in the folder, so it can gate a script.
+
 ## Sample inputs
 
 - `examples/lessons/arch_evolution.py`: a full ten-minute lesson on how AI assistant architecture evolves.
@@ -169,4 +200,5 @@ lookup, description building and checks, spec validation and generated script so
 the CTR test verdicts, pinned-comment templating and lesson page building. `tests/test_shorts_standard.py` covers
 the Shorts standard: config merge, hook rules, call-to-action and about placement, the Studio tag count and the
 tag builder. `tests/test_daily_cap.py` covers the cap, priority,
-carry-over, slot rules and the CLI. No rendering, no network.
+carry-over, slot rules and the CLI. `tests/test_seo_update.py` covers the SEO diff: JSON and CSV
+changes, unchanged fields left out, CRLF, Devanagari titles, missing fields, every check and the CLI. No rendering, no network.

@@ -157,6 +157,7 @@ python -m videoengine.upload_prep --scripts shorts --config channel.json # rende
 python -m videoengine.lessons --lessons examples/lessons --out site/lessons  # Markdown lesson pages + index
 python -m videoengine.shorts_standard hook "Never paste these 3 things"   # Shorts standard: hook, CTA, tags
 python -m videoengine.daily_cap examples/upload_queue.example.csv --start 2026-01-05 --cap en=2 --slots en=09:30,11:00   # daily upload cap
+python -m videoengine.seo_update examples/seo_update/videos examples/seo_update/changes.example.json   # SEO diff
 ```
 
 | Tool | Input | Output |
@@ -171,9 +172,19 @@ python -m videoengine.daily_cap examples/upload_queue.example.csv --start 2026-0
 | `lessons` | lesson scripts (+ `youtube.txt` chapters) | one Markdown page per lesson + index |
 | `shorts_standard` | hook text, or specific tag phrases (+ a standard JSON) | hook problems, or capped tags with the Studio char count |
 | `daily_cap` | CSV upload queue + caps, slots, priority order | per-day counts and moves (`--write` rewrites the queue) |
+| `seo_update` | folder of `jobs.json` + proposed title/description/tag changes (JSON or CSV) | metadata-only diff as JSON: per video and field, old -> new, with failed checks |
 
 Which long video a Short links to is looked up from data: the script's `related_video`, then the config by id or
 number prefix, then `source_episode`, then a default. A Short with no match is still prepared, without the link.
+
+### SEO update for scheduled videos
+
+`seo_update` answers "what exactly would this keyword pass change?" before anyone touches YouTube Studio. Point it at
+the folder of per-video `jobs.json` files and a JSON or CSV of proposed titles, descriptions and tags. It writes a
+JSON diff with only the fields that really change (old -> new, CRLF and stray spaces ignored) and runs the checks on
+each new value: title rules, an optional keyword-first and question-only rule, description length, and tags under
+Studio's 500-character count. It reads `jobs.json` only: no video file is opened and no API is called. Details:
+[docs/growth-tooling.md](docs/growth-tooling.md#seo-update-for-scheduled-videos).
 
 ## Layout
 
@@ -193,8 +204,9 @@ videoengine/
     lessons.py      Markdown lesson pages from lesson scripts
     shorts_standard.py  Shorts hook check, call to action, about line, Studio tag count
     daily_cap.py    per-language daily upload cap over a CSV queue
+    seo_update.py   metadata-only diff of proposed SEO changes against jobs.json
 examples/           lesson_example.py · short_example.py · lessons/ · shorts/ · *.example.csv/json inputs
-tests/              test_check_mode.py (rendering) · test_growth_tools.py, test_shorts_standard.py, test_daily_cap.py
+tests/              test_check_mode.py (rendering) · test_growth_tools.py, test_shorts_standard.py, test_daily_cap.py, test_seo_update.py
 docs/               README.md (index) · how-it-works.md · growth-tooling.md · the four preview images
 channel.example.json  copy to channel.json (git-ignored) for the growth tools
 output/             created by the engines, git-ignored
