@@ -3,6 +3,18 @@
 All notable changes to this repository are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.5.0] - 2026-12-10
+
+### Added
+- `videoengine.seo_update`: proposed title, description and tag changes (JSON or CSV) against a folder of
+  per-video `jobs.json` files -> a metadata-only JSON diff, per video and field, old -> new. Unchanged fields are
+  left out after normalising whitespace and line endings. New values are checked: title rules from
+  `growth.check_title`, an optional keyword-first rule and question-only rule, description length, and tags under
+  Studio's 500-character count (`shorts_standard.tag_cost`). Reads `jobs.json` only; never opens a video file and
+  makes no API call. Exit code 1 on any failed check or unknown id.
+- Fictional sample inputs in `examples/seo_update/`, `tests/test_seo_update.py`, a README section and a new
+  section in `docs/growth-tooling.md`.
+
 ## [1.4.0] - 2026-12-07
 
 ### Added
