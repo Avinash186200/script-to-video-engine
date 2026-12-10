@@ -165,7 +165,8 @@ metadata-only diff: per video and field, the old and the new value, plus the che
 
 - **Changes file.** JSON keyed by id (`{"<id>": {"title", "description", "tags", "keyword"}}`) or a list of objects
   with an `id`; or a CSV with the header `id,title,description,tags,keyword` and comma-separated tags in the cell.
-  A missing field, a JSON `null` or an empty CSV cell means "no change".
+  A missing field, a JSON `null` or an empty CSV cell means "no change". Any other field or column (a typo
+  such as `tittle`, or `Title` in capitals) is an error, so a proposed change cannot vanish silently.
 - **Normalising.** Titles and tags are trimmed and empty tags dropped; Windows line endings in descriptions become
   `\n` and outer whitespace is trimmed. A field that is equal after that is left out, and so is a video with no
   changed field. Tag entries also list what was `added` and `removed`.
@@ -173,7 +174,8 @@ metadata-only diff: per video and field, the old and the new value, plus the che
   `<` or `>`, not all caps, no banned word). A `keyword` must sit in the first 60 characters of the new title;
   `--require-keyword` makes one mandatory. `--no-question-titles` flags a title that is only a question (hashtags
   aside). Descriptions: at most 5000 characters, no `<` or `>`. Tags: at most 500 characters as Studio counts them
-  (`shorts_standard.tag_cost`), no duplicates; `--min-tags N` adds a minimum.
+  (`shorts_standard.tag_cost`), no duplicates, no comma inside a tag (Studio would split it), and a change that
+  removes every tag is flagged; `--min-tags N` adds a minimum.
 
 It only reads `jobs.json` files. It never opens a video file, never rewrites `jobs.json` and makes no API call:
 you apply the reviewed changes in YouTube Studio yourself.
@@ -186,6 +188,9 @@ python -m videoengine.seo_update examples/seo_update/videos examples/seo_update/
 ```
 
 The exit code is 1 when any check fails or a change names an id that is not in the folder, so it can gate a script.
+It is 2, with a one-line `error:` message, on bad input (an unreadable or malformed file, an unknown field, a CSV
+without an `id` column) and when `--out` would overwrite an input: any `jobs.json`, the changes file, or a path
+inside the jobs folder.
 
 ## Sample inputs
 

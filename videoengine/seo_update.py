@@ -15,6 +15,7 @@ Inputs
     with an ``id``. Tags may also be one comma-separated string. A missing or ``null`` field means "no change".
   - CSV: header ``id,title,description,tags,keyword``. Tags are comma-separated inside the cell. An empty cell
     means "no change".
+  Any other field or column is an error, so a typo such as ``tittle`` cannot vanish silently.
 
 Values are compared after normalising: titles and tags trimmed, empty tags dropped, Windows line endings in
 descriptions turned into ``\\n`` and outer whitespace trimmed. A field that is the same after that is left out of
@@ -31,12 +32,14 @@ Checks on the new values
   hashtags after the question mark.
 - description: at most 5000 characters, no ``<`` or ``>``.
 - tags: at most 500 characters as YouTube Studio counts them (``videoengine.shorts_standard.tag_cost``), no
-  duplicates; ``--min-tags`` adds a minimum count.
+  duplicates, no comma inside a tag, not emptied completely; ``--min-tags`` adds a minimum count.
 
     python -m videoengine.seo_update examples/seo_update/videos examples/seo_update/changes.example.json
     python -m videoengine.seo_update videos/ changes.csv --out output/seo_diff.json --no-question-titles
 
-Exit code 0 when every change passes its checks, 1 when any check fails or a change names an unknown id.
+Exit code 0 when every change passes its checks, 1 when any check fails or a change names an unknown id, 2 on bad
+input (unreadable file, unknown field, a CSV without an ``id`` column) or an ``--out`` path that would overwrite an
+input (any ``jobs.json``, the changes file, or a path inside the jobs folder).
 """
 from __future__ import annotations
 
@@ -50,6 +53,7 @@ from videoengine.growth import check_title, front_loaded
 from videoengine.shorts_standard import DEFAULTS as SHORTS_DEFAULTS, check_tags
 
 FIELDS = ("title", "description", "tags")
+CHANGE_KEYS = {"id", *FIELDS, "keyword"}
 MAX_DESCRIPTION = 5000
 
 
@@ -109,6 +113,10 @@ def load_changes(path: str | Path) -> dict[str, dict]:
             raise ValueError(f"{where}: change has no id")
         if vid in out:
             raise ValueError(f"{where}: duplicate change for {vid!r}")
+        extra = sorted(str(k) for k in row if k not in CHANGE_KEYS)
+        if extra:
+            raise ValueError(f"{where}: unknown field(s) {', '.join(extra)} (allowed: title, description, tags, "
+                             f"keyword)")
         ch = {f: NORM[f](row[f]) for f in FIELDS if row.get(f) is not None}
         kw = str(row.get("keyword") or "").strip()
         if kw:
@@ -117,8 +125,14 @@ def load_changes(path: str | Path) -> dict[str, dict]:
 
     if p.suffix.lower() == ".csv":
         with open(p, encoding="utf-8-sig", newline="") as f:
-            for n, r in enumerate(csv.DictReader(f), start=2):
-                add(r.get("id"), {k: (v if v and v.strip() else None) for k, v in r.items() if k}, f"{p} line {n}")
+            reader = csv.DictReader(f)
+            header = [h.strip() for h in reader.fieldnames or []]
+            if "id" not in header:
+                raise ValueError(f"{p}: the header needs an id column (id,title,description,tags,keyword)")
+            reader.fieldnames = header
+            for r in reader:
+                cells = {k: (v if isinstance(v, str) and v.strip() else None) for k, v in r.items() if k}
+                add(r.get("id"), cells, f"{p} line {reader.line_num}")
     else:
         data = json.loads(p.read_text(encoding="utf-8-sig"))
         if isinstance(data, dict):
@@ -163,7 +177,12 @@ def check_change(field: str, new, keyword: str = "", banned: list[str] | None = 
             probs.append("contains < or >")
         return probs
     if field == "tags":
-        return check_tags(new, {**SHORTS_DEFAULTS, "min_tags": min_tags})
+        probs = check_tags(new, {**SHORTS_DEFAULTS, "min_tags": min_tags})
+        if not new:
+            probs.append("all tags removed")
+        if any("," in t for t in new):
+            probs.append("tag contains a comma (Studio splits it into two tags)")
+        return probs
     raise ValueError(f"unknown field {field!r}")
 
 
@@ -219,6 +238,23 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-question-titles", action="store_true", help="flag titles that are only a question")
     ap.add_argument("--min-tags", type=int, default=0, help="flag tag lists shorter than this")
     a = ap.parse_args(argv)
+    try:
+        return _run(a)
+    except (OSError, ValueError) as e:  # bad input: one line, no traceback (JSONDecodeError is a ValueError)
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+
+
+def _guard_out(out: Path, folder: str, changes: str) -> None:
+    """Refuse an --out path that would overwrite an input."""
+    o = out.resolve()
+    if o.name.lower() == "jobs.json" or o == Path(changes).resolve() or Path(folder).resolve() in o.parents:
+        raise ValueError(f"--out {out} would overwrite an input: write the diff outside the jobs folder")
+
+
+def _run(a: argparse.Namespace) -> int:
+    if a.out:
+        _guard_out(Path(a.out), a.folder, a.changes)
     if hasattr(sys.stdout, "reconfigure"):  # non-Latin titles on a Windows console
         sys.stdout.reconfigure(encoding="utf-8")
     from videoengine.settings import banned_words  # the git-ignored banned_words.txt, if there is one

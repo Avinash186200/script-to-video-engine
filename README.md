@@ -181,7 +181,7 @@ number prefix, then `source_episode`, then a default. A Short with no match is s
 
 `seo_update` answers "what exactly would this keyword pass change?" before anyone touches YouTube Studio. Point it at
 the folder of per-video `jobs.json` files and a JSON or CSV of proposed titles, descriptions and tags. It writes a
-JSON diff with only the fields that really change (old -> new, CRLF and stray spaces ignored) and runs the checks on
+JSON diff with only the fields that really change (old -> new, CRLF and leading or trailing spaces ignored) and runs the checks on
 each new value: title rules, an optional keyword-first and question-only rule, description length, and tags under
 Studio's 500-character count. It reads `jobs.json` only: no video file is opened and no API is called. Details:
 [docs/growth-tooling.md](docs/growth-tooling.md#seo-update-for-scheduled-videos).

@@ -262,3 +262,52 @@ def test_no_network_or_youtube_imports():
     imports = [ln.split()[1] for ln in src.splitlines() if ln.startswith(("import ", "from "))]
     for name in imports:
         assert name.split(".")[0] in {"__future__", "argparse", "csv", "json", "sys", "pathlib", "videoengine"}
+
+
+# ------------------------------------------------------------------ review fixes: strict input, safe --out
+def test_unknown_fields_are_errors(tmp_path):
+    p = tmp_path / "c.json"
+    p.write_text(json.dumps({"v1": {"tittle": "New"}}), encoding="utf-8")
+    with pytest.raises(ValueError, match="unknown field.*tittle"):
+        su.load_changes(p)
+    c = tmp_path / "c.csv"
+    c.write_text("id,Title,Tags\nv1,New title,a\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="unknown field.*Tags, Title"):
+        su.load_changes(c)
+    c.write_text("video,title\nv1,New title\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="needs an id column"):
+        su.load_changes(c)
+
+
+def test_csv_error_line_counts_multiline_cells(tmp_path):
+    c = tmp_path / "c.csv"
+    c.write_bytes(b'id,description\r\nv1,"one\r\ntwo\r\nthree"\r\nv1,again\r\n')
+    with pytest.raises(ValueError, match="line 5: duplicate change"):
+        su.load_changes(c)
+
+
+def test_emptied_tags_and_comma_tags_are_flagged():
+    assert su.check_change("tags", []) == ["all tags removed"]
+    assert su.check_change("tags", ["a,b", "c"]) == ["tag contains a comma (Studio splits it into two tags)"]
+
+
+@pytest.mark.parametrize("target", ["jobs", "changes", "inside"])
+def test_cli_refuses_out_over_an_input(tmp_path, capsys, target):
+    folder = tmp_path / "videos"
+    write_jobs(folder / "a", [job("v1")])
+    changes = tmp_path / "c.json"
+    changes.write_text(json.dumps({"v1": {"title": "Alpha tips that work"}}), encoding="utf-8")
+    out = {"jobs": folder / "a" / "jobs.json", "changes": changes, "inside": folder / "diff.json"}[target]
+    before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+    assert su.main([str(folder), str(changes), "--out", str(out)]) == 2
+    assert "would overwrite an input" in capsys.readouterr().err
+    assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
+
+
+def test_cli_bad_input_exits_2_without_traceback(tmp_path, capsys):
+    write_jobs(tmp_path / "v" / "a", [job("v1")])
+    bad = tmp_path / "bad.json"
+    bad.write_text("{not json", encoding="utf-8")
+    assert su.main([str(tmp_path / "v"), str(bad)]) == 2
+    assert capsys.readouterr().err.startswith("error: ")
+    assert su.main([str(tmp_path / "missing"), str(bad)]) == 2

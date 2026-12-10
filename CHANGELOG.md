@@ -11,7 +11,8 @@ All notable changes to this repository are recorded here. The format follows
   left out after normalising whitespace and line endings. New values are checked: title rules from
   `growth.check_title`, an optional keyword-first rule and question-only rule, description length, and tags under
   Studio's 500-character count (`shorts_standard.tag_cost`). Reads `jobs.json` only; never opens a video file and
-  makes no API call. Exit code 1 on any failed check or unknown id.
+  makes no API call. Exit code 1 on any failed check or unknown id, 2 on bad input or an `--out` path that
+  would overwrite an input.
 - Fictional sample inputs in `examples/seo_update/`, `tests/test_seo_update.py`, a README section and a new
   section in `docs/growth-tooling.md`.
 
