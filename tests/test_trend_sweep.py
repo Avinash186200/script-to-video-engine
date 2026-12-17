@@ -47,6 +47,8 @@ def example_args(*extra):
     "HTTPS://EXAMPLE.GOV/Notice",                 # scheme and host are case-insensitive
     "https://Example.Gov:8443/notice",            # a port is ignored
     "https://news.example.gov./x",                # trailing dot of a fully qualified name
+    "https://example.gov\uff0e/notice",           # a full-width trailing dot counts as one dot
+    "https://news\uff0eexample\u3002gov/",        # full-width and ideographic dots between labels
     "https://regulator.example.org/circular",
     "https://www.regulator.example.org/circular",
     "https://example.gov",                        # no path
@@ -77,6 +79,9 @@ def test_official_hosts(url):
     ("javascript:alert(1)", "http:// or https://"),
     ("https://example.gov:notaport/", "cannot be parsed"),
     ("https://example..gov/", "bad host"),
+    ("https://example.gov../", "bad host"),                                # only one trailing dot is dropped
+    ("https://example.gov.../", "bad host"),
+    ("https://example.gov\uff0e./", "bad host"),                          # full-width dot plus a dot: two
     ("https://", "http:// or https://"),
     ("", "no source URL"),
     ("https://[::1]/", "not an official domain"),
@@ -117,9 +122,22 @@ def test_config_defaults_and_merge():
     ({"official_domains": DOMAINS, "unofficial_cap": 60}, "unofficial_cap must be below"),
     ({"official_domains": DOMAINS, "move_min": 30}, "unofficial_cap must be below"),
     ({"official_domains": DOMAINS, "duplicate_threshold": 0}, "duplicate_threshold"),
-    ({"official_domains": DOMAINS, "duplicate_threshold": "high"}, "must be a number"),
+    ({"official_domains": DOMAINS, "duplicate_threshold": "high"}, "must be a finite number"),
     ({"official_domains": DOMAINS, "weights": {"urgency": [[7, 20], [3, 30]]}}, "sorted"),
-    ({"official_domains": DOMAINS, "weights": {"urgency": [["3", 30]]}}, "of numbers"),
+    ({"official_domains": DOMAINS, "weights": {"urgency": [["3", 30]]}}, "finite numbers"),
+    ({"official_domains": DOMAINS, "weights": {"urgency": []}}, "non-empty"),
+    ({"official_domains": DOMAINS, "weights": {"urgency": [[3, -10]]}}, "points >= 0"),
+    ({"official_domains": DOMAINS, "weights": {"urgency": [[3, float("inf")]]}}, "finite numbers"),
+    ({"official_domains": DOMAINS, "weights": {"search_suggest": float("nan")}}, "finite number >= 0"),
+    ({"official_domains": DOMAINS, "build_min": float("inf")}, "finite number"),
+    ({"official_domains": DOMAINS, "stopwords": ["the", 3]}, "list of strings"),
+    ({"official_domains": DOMAINS, "stopwords": "the"}, "list of strings"),
+    ({"official_domains": [None]}, "bare host"),
+    ({"official_domains": [7]}, "bare host"),
+    ({"official_domains": ["gov"]}, "top-level"),
+    ({"official_domains": ["gov."]}, "top-level"),
+    ({"official_domains": ["192.0.2.10"]}, "IP address"),
+    ({"official_domains": ["[2001:db8::1]"]}, "bare host"),
     ({"official_domains": DOMAINS, "weights": {"official": -5}}, ">= 0"),
     ({"official_domains": DOMAINS, "weights": {"oficial": 5}}, "unknown weight"),
     ({"official_domains": DOMAINS, "treshold": 1}, "unknown key"),
@@ -426,3 +444,66 @@ def test_cli_bad_input_exits_2_without_traceback(tmp_path, capsys, case):
     args = [cands, "--config", conf, "--today", today] + (["--queue", queue] if queue else [])
     assert ts.main(args) == 2
     assert capsys.readouterr().err.splitlines()[-1].startswith("error: ")
+
+
+# ------------------------------------------------------------------ audit fixes
+def test_config_file_with_nan_exits_2(tmp_path, capsys):
+    conf = write(tmp_path / "cfg.json", '{"official_domains": ["example.gov"], "move_min": NaN}')
+    assert ts.main([str(CANDS_CSV), "--config", str(conf), "--today", "2026-01-05"]) == 2
+    assert "finite number" in capsys.readouterr().err
+
+
+def test_one_word_stock_title_matches_on_one_shared_word():
+    stock = [{"id": "w1", "title": "Weather", "source": "a"}]
+    assert ts.best_match("Weather warning for the hills", stock, cfg())["id"] == "w1"
+
+
+def test_timely_check_uses_the_earliest_event_and_falls_back_to_the_deadline(tmp_path):
+    stock = [{"id": "s1", "title": "Permit renewal portal opens", "source": "a"},
+             {"id": "s2", "title": "Fog delays trains tonight", "source": "a"}]
+    cands = [cand(id="late", event_date=dt.date(2026, 1, 12)),
+             cand(id="early", event_date=dt.date(2026, 1, 8)),
+             cand(id="later", event_date=dt.date(2026, 1, 10)),
+             cand(id="dl", topic="Fog delays trains", deadline=dt.date(2026, 1, 7))]
+    q = write(tmp_path / "q.csv", "when,item,lang,class,note\n2026-01-09 11:00,s1,en,news,\n"
+                                  "2026-01-09 12:00,s2,en,news,\n")
+    flags = {f["item"]: f for f in ts.sweep(cands, cfg(), TODAY, stock, ts.load_queue(q))["timely_flags"]}
+    assert (flags["s1"]["event_date"], flags["s1"]["from"]) == ("2026-01-08", "candidate early")
+    assert (flags["s2"]["event_date"], flags["s2"]["from"]) == ("2026-01-07", "candidate dl")
+
+
+@pytest.mark.parametrize("event, deadline, shown, days", [
+    (dt.date(2026, 1, 3), dt.date(2026, 1, 9), "2026-01-09", "4"),    # event passed: the deadline is counted
+    (dt.date(2026, 1, 9), dt.date(2026, 1, 7), "2026-01-07", "2"),    # the nearer of two upcoming dates
+    (dt.date(2026, 1, 2), dt.date(2026, 1, 3), "2026-01-03", "-"),    # all passed: the latest one
+    (None, None, "-", "-"),
+])
+def test_markdown_date_column_is_the_date_days_left_used(event, deadline, shown, days):
+    result = ts.sweep([cand(event_date=event, deadline=deadline)], cfg(), TODAY, [])
+    row = [line for line in ts.to_markdown(result).splitlines() if line.startswith("| 1 |")][0]
+    cells = [c.strip() for c in row.strip("|").split("|")]
+    assert (cells[2], cells[3]) == (shown, days)
+    assert result["rows"][0]["date_used"] == ("" if shown == "-" else shown)
+
+
+def test_csv_neutralises_formulas_in_text_cells_only():
+    stock = [{"id": "@s1", "title": "Permit renewal portal opens", "source": "a"}]
+    rows = [cand(id="=x", topic="+Permit renewal portal opens", notes="-1 or @SUM(A1)",
+                 source_url="=HYPERLINK(\"https://attacker.example\")", event_date=dt.date(2026, 1, 6),
+                 search_suggest=True, audience_fit=3),
+            cand(id="safe", topic="Plain topic", notes="\tTabbed")]
+    out = list(csv.DictReader(io.StringIO(ts.to_csv(ts.sweep(rows, cfg(), TODAY, stock)))))
+    first = [r for r in out if r["id"] == "'=x"][0]
+    assert first["topic"] == "'+Permit renewal portal opens"
+    assert first["notes"] == "'-1 or @SUM(A1)"
+    assert first["source_url"].startswith("'=HYPERLINK")
+    assert first["match"] == "'@s1 (1.0)"
+    assert first["duplicate_penalty"] == "50" and first["score"] == "0"
+    assert [r for r in out if r["id"] == "safe"][0]["notes"] == "'\tTabbed"
+
+
+def test_csv_keeps_negative_numbers_as_numbers():
+    assert ts._csv_safe("-5") == "'-5"                      # as text it would be neutralised
+    row = {**ts.score(cand(), cfg(), TODAY, []), "rank": 1, "score": -5, "duplicate_penalty": -1}
+    out = next(csv.DictReader(io.StringIO(ts.to_csv({"rows": [row]}))))
+    assert (out["score"], out["duplicate_penalty"]) == ("-5", "-1")

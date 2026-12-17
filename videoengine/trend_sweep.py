@@ -24,9 +24,11 @@ Inputs (fictional samples in ``examples/trend_sweep/``)
 Rules
 
 - Official source: the host of ``source_url`` must be an allowed domain or a subdomain of one. Matching is exact on
-  dot-separated labels after lowercasing, IDNA-encoding and dropping any port, user part or trailing dot, so
-  ``news.example.gov`` matches ``example.gov`` but ``evil-example.gov``, ``example.gov.attacker.example`` and
-  ``https://example.gov@attacker.example/`` do not. A URL without ``http://`` or ``https://`` is not official.
+  dot-separated labels after lowercasing, IDNA-encoding and dropping the port and one trailing dot, so
+  ``news.example.gov`` matches ``example.gov`` but ``evil-example.gov`` and ``example.gov.attacker.example`` do not.
+  A URL with a user part (``https://example.gov@attacker.example/``), a backslash or whitespace, or without
+  ``http://`` or ``https://``, is rejected: it is never official. Allowed domains need at least two labels and
+  cannot be IP addresses.
 - Score, 0-100 with the default weights, one column per part: urgency from the days to the nearest upcoming
   ``event_date`` or ``deadline`` (a step table), official source, search suggestion, audience fit per point.
   Without an official source the score is capped at ``unofficial_cap``, which must be below ``build_min`` and
@@ -34,13 +36,16 @@ Rules
   ``duplicate_penalty`` points, so new topics rank above repeats.
 - Duplicate: normalised title tokens (case-folded, punctuation and stopwords dropped, a plural ``s`` trimmed)
   overlap with a stock title by at least ``duplicate_threshold`` (shared tokens / tokens in the shorter title, with
-  at least two shared tokens when both titles have two or more). The best match is reported.
+  at least two shared tokens when both titles have two or more). A one-word title or topic needs only that one
+  word shared, so a stock title such as "Weather" matches every topic with "weather" in it. The best match is
+  reported.
 - Decision, first rule that applies: ``advice`` -> SKIP; every date already passed -> SKIP; duplicate -> MOVE (pull
   the matching stock item forward) when the score before the penalty reaches ``move_min``, else SKIP; otherwise
   BUILD when the score reaches ``build_min``, else SKIP. The table lists BUILD rows, then MOVE, then SKIP, each
   highest score first.
 - Timely check: a queued item that airs after its event is flagged. The event comes from a candidate that matched
-  the item by id, or from ``event=YYYY-MM-DD`` in the queue row's note. Rows before ``--today`` are ignored.
+  the item by id (its ``event_date``, else its ``deadline``; the earliest when several candidates match the same
+  item), or from ``event=YYYY-MM-DD`` in the queue row's note, which wins. Rows before ``--today`` are ignored.
 
     python -m videoengine.trend_sweep examples/trend_sweep/candidates.example.csv \\
         --config examples/trend_sweep/config.example.json --titles examples/trend_sweep/stock_titles.example.txt \\
@@ -56,7 +61,9 @@ import argparse
 import csv
 import datetime as dt
 import io
+import ipaddress
 import json
+import math
 import re
 import sys
 import unicodedata
@@ -118,19 +125,21 @@ def load_config(path: str | Path | None = None, data: dict | None = None) -> dic
         raise ValueError("config: official_domains is empty; list the sources you check")
     w = cfg["weights"]
     steps = w["urgency"]
-    num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
-    if (not isinstance(steps, list)
-            or not all(isinstance(s, list) and len(s) == 2 and num(s[0]) and num(s[1]) for s in steps)
+    num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+    if (not isinstance(steps, list) or not steps
+            or not all(isinstance(s, list) and len(s) == 2 and num(s[0]) and num(s[1]) and s[1] >= 0
+                       for s in steps)
             or [s[0] for s in steps] != sorted(s[0] for s in steps)):
-        raise ValueError("config: weights.urgency must be [[max_days, points], ...] of numbers, sorted by max_days")
+        raise ValueError("config: weights.urgency must be a non-empty [[max_days, points], ...] of finite numbers, "
+                         "points >= 0, sorted by max_days")
     for name in ("official", "search_suggest", "audience_per_point", "duplicate_penalty"):
         if not num(w[name]) or w[name] < 0:
-            raise ValueError(f"config: weights.{name} must be a number >= 0")
+            raise ValueError(f"config: weights.{name} must be a finite number >= 0")
     for name in ("unofficial_cap", "build_min", "move_min", "duplicate_threshold"):
         if not num(cfg[name]):
-            raise ValueError(f"config: {name} must be a number")
-    if not isinstance(cfg["stopwords"], list):
-        raise ValueError("config: stopwords must be a list")
+            raise ValueError(f"config: {name} must be a finite number")
+    if not isinstance(cfg["stopwords"], list) or not all(isinstance(w, str) for w in cfg["stopwords"]):
+        raise ValueError("config: stopwords must be a list of strings")
     if not cfg["unofficial_cap"] < min(cfg["build_min"], cfg["move_min"]):
         raise ValueError("config: unofficial_cap must be below build_min and move_min (official sources only)")
     if not 0 < cfg["duplicate_threshold"] <= 1:
@@ -141,21 +150,40 @@ def load_config(path: str | Path | None = None, data: dict | None = None) -> dic
 
 # ------------------------------------------------------------------ official-source rule
 def _idna(host: str) -> str:
-    host = host.strip().rstrip(".").lower()
-    if not host or any(not label for label in host.split(".")):
-        raise ValueError(f"bad host {host!r}")
+    """Lowercased ASCII form of a host, with at most one trailing dot dropped.
+
+    IDNA encoding comes first, so the full-width and ideographic dots become ``.`` before the one trailing dot of a
+    fully qualified name is removed; ``example.gov..`` and empty labels are rejected.
+    """
+    h = host.strip().lower()
     try:
-        return host.encode("idna").decode("ascii")
+        a = h.encode("idna").decode("ascii").lower() if h else ""
     except UnicodeError:
         raise ValueError(f"bad host {host!r}") from None
+    if a.endswith("."):
+        a = a[:-1]
+    if not a or any(not label for label in a.split(".")):
+        raise ValueError(f"bad host {host!r}")
+    return a
 
 
 def normalise_domain(d) -> str:
-    """An allowed domain as a bare, lowercased ASCII host: no scheme, path, port or wildcard."""
-    s = str(d).strip()
-    if not s or any(c in s for c in "/:*@ "):
-        raise ValueError(f"config: official domain {d!r} must be a bare host such as example.gov")
-    return _idna(s)
+    """An allowed domain as a bare, lowercased ASCII host with at least two labels: no scheme, path, port, wildcard
+    or IP address."""
+    bad = f"config: official domain {d!r} must be a bare host such as example.gov"
+    if not isinstance(d, str) or not d.strip() or any(c in d.strip() for c in "/:*@ []"):
+        raise ValueError(bad)
+    try:
+        host = _idna(d)
+    except ValueError:
+        raise ValueError(bad) from None
+    if "." not in host:
+        raise ValueError(f"config: official domain {d!r} is a bare top-level name; give a full domain")
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return host
+    raise ValueError(f"config: official domain {d!r} is an IP address; give a domain name")
 
 
 def source_host(url: str) -> tuple[str | None, str]:
@@ -366,6 +394,8 @@ def score(c: dict, cfg: dict, today: dt.date, stock: list[dict]) -> dict:
     """One scored row with every component, the duplicate match and a decision with reasons."""
     w = cfg["weights"]
     days, passed = days_left(c, today)
+    dates = [d for d in (c["event_date"], c["deadline"]) if d is not None]
+    date_used = today + dt.timedelta(days=days) if days is not None else (max(dates) if dates else None)
     official, source_reason = is_official(c["source_url"], cfg["official_domains"])
     parts = {
         "urgency": urgency_points(days, w["urgency"]),
@@ -407,7 +437,8 @@ def score(c: dict, cfg: dict, today: dt.date, stock: list[dict]) -> dict:
         "id": c["id"], "topic": c["topic"],
         "event_date": c["event_date"].isoformat() if c["event_date"] else "",
         "deadline": c["deadline"].isoformat() if c["deadline"] else "",
-        "days_left": days, "source_url": c["source_url"], "official": official,
+        "days_left": days, "date_used": date_used.isoformat() if date_used else "",
+        "source_url": c["source_url"], "official": official,
         "search_suggest": c["search_suggest"], "audience_fit": c["audience_fit"], "advice": c["advice"],
         "parts": parts, "raw": raw, "capped": capped, "duplicate_penalty": penalty, "score": final,
         "match": match, "decision": decision, "reasons": reasons, "notes": c["notes"],
@@ -418,9 +449,10 @@ def timely_check(queue: list[dict], rows: list[dict], candidates: list[dict], to
     """Queued items (from ``today`` on) that air after their event."""
     events: dict[str, tuple[dt.date, str]] = {}
     by_id = {c["id"]: c for c in candidates}
-    for r in rows:
-        ev = by_id[r["id"]]["event_date"]
-        if r["match"] and ev:
+    for r in rows:  # the event_date, else the deadline; the earliest when several candidates match one item
+        c = by_id[r["id"]]
+        ev = c["event_date"] or c["deadline"]
+        if r["match"] and ev and (r["match"]["id"] not in events or ev < events[r["match"]["id"]][0]):
             events[r["match"]["id"]] = (ev, f"candidate {r['id']}")
     flags = []
     for q in queue:
@@ -464,7 +496,7 @@ def sweep(candidates: list[dict], cfg: dict, today: dt.date, stock: list[dict],
 
 
 # ------------------------------------------------------------------ output
-COLUMNS = ["rank", "id", "topic", "event_date", "deadline", "days_left", "official", "urgency", "official_pts",
+COLUMNS = ["rank", "id", "topic", "event_date", "deadline", "date_used", "days_left", "official", "urgency", "official_pts",
            "search_pts", "audience_pts", "raw", "capped", "duplicate_penalty", "score", "match", "decision",
            "reasons", "source_url", "notes"]
 
@@ -473,7 +505,7 @@ def _flat(r: dict) -> dict:
     m = r["match"]
     return {
         "rank": r["rank"], "id": r["id"], "topic": r["topic"], "event_date": r["event_date"],
-        "deadline": r["deadline"], "days_left": "" if r["days_left"] is None else r["days_left"],
+        "deadline": r["deadline"], "date_used": r["date_used"], "days_left": "" if r["days_left"] is None else r["days_left"],
         "official": "yes" if r["official"] else "no", "urgency": r["parts"]["urgency"],
         "official_pts": r["parts"]["official"], "search_pts": r["parts"]["search"],
         "audience_pts": r["parts"]["audience"], "raw": r["raw"], "capped": r["capped"],
@@ -483,12 +515,25 @@ def _flat(r: dict) -> dict:
     }
 
 
+# Text columns can hold anything a candidate file said; numeric columns are numbers the tool computed.
+TEXT_COLUMNS = {"id", "topic", "event_date", "deadline", "date_used", "official", "match", "decision", "reasons",
+                "source_url", "notes"}
+FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _csv_safe(v):
+    """A text cell a spreadsheet would run as a formula gets a leading ``'``, so it opens as plain text."""
+    return "'" + v if isinstance(v, str) and v.startswith(FORMULA_START) else v
+
+
 def to_csv(result: dict) -> str:
+    """The table as CSV. Text cells that start with ``= + - @``, a tab or a carriage return are prefixed with ``'``
+    (formula injection); numeric columns, negative numbers included, are written as they are."""
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=COLUMNS, lineterminator="\n")
     w.writeheader()
     for r in result["rows"]:
-        w.writerow(_flat(r))
+        w.writerow({k: _csv_safe(v) if k in TEXT_COLUMNS else v for k, v in _flat(r).items()})
     return buf.getvalue()
 
 
@@ -507,7 +552,7 @@ def to_markdown(result: dict) -> str:
              "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in result["rows"]:
         f = _flat(r)
-        date = r["event_date"] or r["deadline"] or "-"
+        date = r["date_used"] or "-"   # the date days_left counted to (the latest one when all have passed)
         cells = [f["rank"], f"{r['id']}: {r['topic']}", date, f["days_left"] if f["days_left"] != "" else "-",
                  f["official"], f["urgency"], f["official_pts"], f["search_pts"], f["audience_pts"], f["capped"],
                  f"-{r['duplicate_penalty']}" if r["duplicate_penalty"] else "0", f["score"], f["match"] or "-",
