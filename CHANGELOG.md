@@ -3,6 +3,24 @@
 All notable changes to this repository are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.6.0] - 2026-12-17
+
+### Added
+- `videoengine.trend_sweep`: the daily sweep of candidate topics (CSV or JSON) -> a ranked research table in
+  Markdown, CSV or JSON with a decision per topic: BUILD, MOVE (pull a made video forward) or SKIP, with reasons.
+  The score has one column per part: urgency from the days to the event or deadline, official source, search
+  suggestion and audience fit; weights and thresholds are data (`examples/trend_sweep/config.example.json`).
+  Official-source rule: the source host must be an allowed domain or a subdomain of one (exact label match after
+  lowercasing and IDNA; look-alike hosts, user parts, backslashes and missing schemes fail), and without one the
+  score is capped below the build threshold. Duplicate check by token overlap against every stock title given
+  (`--titles` files and `--jobs` folders), reporting the matching item. Timely check over the `daily_cap` queue:
+  queued items that air after their event. Reads files only. Exit code 1 on a timely flag, 2 on bad input or an
+  `--out` path that would overwrite an input.
+- `docs/trend-sweep-template.md`: the daily template (sources checked, research table, stock check, decisions,
+  timely check) and the rules.
+- Fictional sample inputs in `examples/trend_sweep/`, `tests/test_trend_sweep.py`, a README section and a new
+  section in `docs/growth-tooling.md`.
+
 ## [1.5.0] - 2026-12-10
 
 ### Added
