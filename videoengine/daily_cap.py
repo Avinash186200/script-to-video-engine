@@ -55,7 +55,7 @@ class Row:
 
 
 def read_queue(path: str | Path) -> list[Row]:
-    with open(path, encoding="utf-8", newline="") as f:
+    with open(path, encoding="utf-8-sig", newline="") as f:  # -sig: a queue saved from Excel starts with a BOM
         rows = []
         for n, r in enumerate(csv.DictReader(f), start=2):
             when = (r.get("when") or "").strip()

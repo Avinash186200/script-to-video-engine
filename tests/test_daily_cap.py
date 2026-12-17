@@ -114,3 +114,10 @@ def test_unpadded_when_is_normalised(tmp_path):
 def test_repeated_slots_count_once():
     with pytest.raises(ValueError, match="slots"):
         dc.schedule([], {"en": 2}, {"en": ["09:30", "09:30"]}, [], "2026-02-01")
+
+
+def test_read_queue_accepts_an_excel_bom(tmp_path):
+    p = tmp_path / "q.csv"
+    p.write_bytes("\ufeffwhen,item,lang,class,note\n2026-01-05 9:30,tip_01_en,en,news,\n".encode("utf-8"))
+    rows = dc.read_queue(p)
+    assert [(r.when, r.item, r.cls) for r in rows] == [("2026-01-05 09:30", "tip_01_en", "news")]
