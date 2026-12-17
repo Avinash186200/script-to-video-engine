@@ -158,6 +158,8 @@ python -m videoengine.lessons --lessons examples/lessons --out site/lessons  # M
 python -m videoengine.shorts_standard hook "Never paste these 3 things"   # Shorts standard: hook, CTA, tags
 python -m videoengine.daily_cap examples/upload_queue.example.csv --start 2026-01-05 --cap en=2 --slots en=09:30,11:00   # daily upload cap
 python -m videoengine.seo_update examples/seo_update/videos examples/seo_update/changes.example.json   # SEO diff
+python -m videoengine.trend_sweep examples/trend_sweep/candidates.example.csv --config examples/trend_sweep/config.example.json \
+    --titles examples/trend_sweep/stock_titles.example.txt --queue examples/trend_sweep/queue.example.csv --today 2026-01-05   # daily sweep
 ```
 
 | Tool | Input | Output |
@@ -173,6 +175,7 @@ python -m videoengine.seo_update examples/seo_update/videos examples/seo_update/
 | `shorts_standard` | hook text, or specific tag phrases (+ a standard JSON) | hook problems, or capped tags with the Studio char count |
 | `daily_cap` | CSV upload queue + caps, slots, priority order | per-day counts and moves (`--write` rewrites the queue) |
 | `seo_update` | folder of `jobs.json` + proposed title/description/tag changes (JSON or CSV) | metadata-only diff as JSON: per video and field, old -> new, with failed checks |
+| `trend_sweep` | candidate topics (CSV or JSON) + official domains + stock titles (+ the upload queue) | ranked research table (Markdown, CSV or JSON) with a score breakdown and BUILD / MOVE / SKIP per topic, plus queued items that air after their event |
 
 Which long video a Short links to is looked up from data: the script's `related_video`, then the config by id or
 number prefix, then `source_episode`, then a default. A Short with no match is still prepared, without the link.
@@ -185,6 +188,17 @@ JSON diff with only the fields that really change (old -> new, CRLF and leading 
 each new value: title rules, an optional keyword-first and question-only rule, description length, and tags under
 Studio's 500-character count. It reads `jobs.json` only: no video file is opened and no API is called. Details:
 [docs/growth-tooling.md](docs/growth-tooling.md#seo-update-for-scheduled-videos).
+
+### Trend sweep
+
+`trend_sweep` turns the morning sweep of official sources into a scored, written-down decision per topic. Each
+candidate gets points for urgency (days to its event or deadline), an official source, a search suggestion and
+audience fit, one column each. A topic whose source URL is not on an official domain (exact match on the host or a
+subdomain, so look-alike hosts fail) is capped below the build threshold, so it is never built. A topic that a made
+video already covers, in any series, is MOVE (pull that video forward) instead of BUILD. Advice-only topics and
+passed dates are SKIP. With the upload queue it also flags queued videos that would air after their event. It reads
+files only. The daily template and the rules are in [docs/trend-sweep-template.md](docs/trend-sweep-template.md);
+details in [docs/growth-tooling.md](docs/growth-tooling.md#trend-sweep).
 
 ## Layout
 
@@ -205,9 +219,10 @@ videoengine/
     shorts_standard.py  Shorts hook check, call to action, about line, Studio tag count
     daily_cap.py    per-language daily upload cap over a CSV queue
     seo_update.py   metadata-only diff of proposed SEO changes against jobs.json
-examples/           lesson_example.py · short_example.py · lessons/ · shorts/ · *.example.csv/json inputs
-tests/              test_check_mode.py (rendering) · test_growth_tools.py, test_shorts_standard.py, test_daily_cap.py, test_seo_update.py
-docs/               README.md (index) · how-it-works.md · growth-tooling.md · the four preview images
+    trend_sweep.py  daily sweep: official-source rule, stock duplicate check, scored BUILD/MOVE/SKIP table
+examples/           lesson_example.py · short_example.py · lessons/ · shorts/ · seo_update/ · trend_sweep/ · *.example.csv/json inputs
+tests/              test_check_mode.py (rendering) · test_growth_tools.py, test_shorts_standard.py, test_daily_cap.py, test_seo_update.py, test_trend_sweep.py
+docs/               README.md (index) · how-it-works.md · growth-tooling.md · trend-sweep-template.md · the four preview images
 channel.example.json  copy to channel.json (git-ignored) for the growth tools
 output/             created by the engines, git-ignored
 banned_words.example.txt   copy to banned_words.txt (git-ignored) to switch on the private-word check

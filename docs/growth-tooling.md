@@ -192,11 +192,75 @@ It is 2, with a one-line `error:` message, on bad input (an unreadable or malfor
 without an `id` column) and when `--out` would overwrite an input: any `jobs.json`, the changes file, or a path
 inside the jobs folder.
 
+## Trend sweep
+
+A timely video only helps if it airs before its date, and it only earns trust if its facts come from an official
+source. The daily sweep checks a fixed list of official sources, writes each candidate topic into a research table,
+checks whether a made video already covers it, and decides. `videoengine.trend_sweep` does the mechanical half from
+data files, so every decision comes with the same scored, written-down reasons. The human half (opening the sources,
+reading the notice, typing the phrase into the search box) follows [trend-sweep-template.md](trend-sweep-template.md),
+which also lists the rules.
+
+- **Candidates.** CSV or JSON, one row per topic: `id` (optional), `topic`, `event_date` and `deadline`
+  (`YYYY-MM-DD`), `source_url`, `search_suggest` (yes/no), `audience_fit` (0-3), `advice` (yes/no) and `notes`. Any
+  other field is an error.
+- **Config.** `official_domains` (required), the `weights`, `unofficial_cap`, `build_min`, `move_min`,
+  `duplicate_threshold` and optional `stopwords`, merged over the defaults
+  ([`config.example.json`](../examples/trend_sweep/config.example.json)).
+- **Stock.** `--titles` text files (one title per line, or `id<TAB>title`) and `--jobs` folders of `jobs.json`, both
+  repeatable. Give every series: a topic counts as new only if no title in any of them covers it. Without any stock
+  the table says "duplicates NOT checked" and a warning goes to stderr.
+- **Official-source rule.** The host of `source_url` must equal an allowed domain or end in `.` plus one. Hosts are
+  lowercased and IDNA-encoded; the port and a trailing dot are dropped. `news.example.gov` matches `example.gov`;
+  `evil-example.gov`, `example.gov.attacker.example`, a URL with a user part (`https://example.gov@attacker.example/`),
+  a backslash, or no `http://`/`https://` does not.
+- **Score.** One column per part, so the total can be checked by eye:
+
+  | Part | Default |
+  |---|---|
+  | Urgency, days to the nearest upcoming `event_date` or `deadline` | 0-1: 35, 2-3: 30, 4-7: 20, 8-14: 10, 15-30: 5, later or no date: 0 |
+  | Official source | 15 |
+  | Search suggestion | 20 |
+  | Audience fit | 10 per point (0-3) |
+  | Cap without an official source | 40 (must be below `build_min` and `move_min`) |
+  | Duplicate of the stock | -50, floored at 0 |
+
+- **Duplicate.** Titles become tokens (case-folded, punctuation and stopwords such as "how", "the" and "shorts"
+  dropped, a plural `s` trimmed; Devanagari words stay whole). Similarity is the shared tokens over the tokens in
+  the shorter title, with at least two shared when both have two or more. At or above `duplicate_threshold` (0.6)
+  the best match is reported with its id, file and similarity.
+- **Decision**, first rule that applies: an `advice` topic is SKIP; every date passed is SKIP; a duplicate is MOVE
+  (pull the made video forward, do not rebuild) when its score before the penalty reaches `move_min` (50), else
+  SKIP; otherwise BUILD at or above `build_min` (60), else SKIP. Rows are listed BUILD, then MOVE, then SKIP, each
+  highest score first.
+- **Timely check** (`--queue`, the `daily_cap` CSV). A queued item from `--today` on is flagged when it airs after
+  its event. The event date comes from a candidate whose stock match has the item's id, or from `event=YYYY-MM-DD`
+  in the row's note.
+
+```bash
+python -m videoengine.trend_sweep examples/trend_sweep/candidates.example.csv \
+    --config examples/trend_sweep/config.example.json --titles examples/trend_sweep/stock_titles.example.txt \
+    --queue examples/trend_sweep/queue.example.csv --today 2026-01-05 --out output/sweep.md
+# 7 candidates: 1 BUILD, 1 MOVE, 5 SKIP; 2 timely flags -> output/sweep.md
+```
+
+On the fictional example, `c2` (an official notice three days out, no stock) is BUILD with 85. `c1` scores 95
+but `tip_06_en` already covers it, so it is MOVE, and the timely check flags `tip_06_en`, queued two days after the
+event. `c3` (a news site, raw 85) is capped at 40 and `c4` uses a look-alike host, so both are SKIP; so are the
+advice topic, the past date and the low-scoring evergreen topic. `--format csv` or `--format json` gives the same
+table for a spreadsheet or a script.
+
+It reads files only: it never changes the queue, a `jobs.json` or a video, and makes no network call. The exit code
+is 1 when the timely check flags a queued item, and 2, with a one-line `error:` message, on bad input (an unreadable
+file, an unknown field, a bad date or config) or when `--out` would overwrite an input: a candidates, config,
+titles or queue file, any `jobs.json`, or a path inside a `--jobs` folder.
+
 ## Sample inputs
 
 - `examples/lessons/arch_evolution.py`: a full ten-minute lesson on how AI assistant architecture evolves.
 - `examples/shorts/s48`-`s52`: five Shorts cut from that lesson.
 - `examples/*.example.csv` / `*.example.json`: one input file for each tool above.
+- `examples/seo_update/` and `examples/trend_sweep/`: the inputs for the SEO update and the trend sweep.
 
 ## Tests
 
@@ -206,4 +270,7 @@ the CTR test verdicts, pinned-comment templating and lesson page building. `test
 the Shorts standard: config merge, hook rules, call-to-action and about placement, the Studio tag count and the
 tag builder. `tests/test_daily_cap.py` covers the cap, priority,
 carry-over, slot rules and the CLI. `tests/test_seo_update.py` covers the SEO diff: JSON and CSV
-changes, unchanged fields left out, CRLF, Devanagari titles, missing fields, every check and the CLI. No rendering, no network.
+changes, unchanged fields left out, CRLF, Devanagari titles, missing fields, every check and the CLI.
+`tests/test_trend_sweep.py` covers the trend sweep: official-domain matching with look-alike hosts, IDN, ports and
+missing schemes, urgency steps, duplicate detection, the score breakdown and cap, every decision rule, the timely
+check, the output formats and the CLI. No rendering, no network.
