@@ -20,6 +20,15 @@ All notable changes to this repository are recorded here. The format follows
   timely check) and the rules.
 - Fictional sample inputs in `examples/trend_sweep/`, `tests/test_trend_sweep.py`, a README section and a new
   section in `docs/growth-tooling.md`.
+- Trend sweep details: only one trailing dot of a host is dropped, after IDNA encoding (so `example.gov..` is
+  rejected and a full-width trailing dot counts as one dot). Official domains must be full domain names (not a bare
+  top-level name or an IP address); config numbers must be finite, urgency points 0 or more, stopwords strings.
+  The timely check uses the earliest matching event, falling back to the deadline. The Markdown Date column (CSV
+  `date_used`) is the date the days were counted to. CSV text cells that start with `= + - @` are prefixed with
+  `'` against formula injection.
+
+### Fixed
+- `videoengine.daily_cap.read_queue` accepts a queue saved with a byte-order mark (Excel's "CSV UTF-8").
 
 ## [1.5.0] - 2026-12-10
 

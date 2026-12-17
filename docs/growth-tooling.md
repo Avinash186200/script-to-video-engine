@@ -205,15 +205,19 @@ which also lists the rules.
   (`YYYY-MM-DD`), `source_url`, `search_suggest` (yes/no), `audience_fit` (0-3), `advice` (yes/no) and `notes`. Any
   other field is an error.
 - **Config.** `official_domains` (required), the `weights`, `unofficial_cap`, `build_min`, `move_min`,
-  `duplicate_threshold` and optional `stopwords`, merged over the defaults
-  ([`config.example.json`](../examples/trend_sweep/config.example.json)).
+  `duplicate_threshold` and optional `stopwords` (a list of strings), merged over the defaults
+  ([`config.example.json`](../examples/trend_sweep/config.example.json)). Every number must be finite (no `NaN`
+  or `Infinity`), weights and urgency points must be 0 or more, and the urgency table cannot be empty. An official
+  domain is a bare host with at least two labels: `gov` on its own, an IP address, a scheme, a path, a port or a
+  wildcard is an error.
 - **Stock.** `--titles` text files (one title per line, or `id<TAB>title`) and `--jobs` folders of `jobs.json`, both
   repeatable. Give every series: a topic counts as new only if no title in any of them covers it. Without any stock
   the table says "duplicates NOT checked" and a warning goes to stderr.
 - **Official-source rule.** The host of `source_url` must equal an allowed domain or end in `.` plus one. Hosts are
-  lowercased and IDNA-encoded; the port and a trailing dot are dropped. `news.example.gov` matches `example.gov`;
-  `evil-example.gov`, `example.gov.attacker.example`, a URL with a user part (`https://example.gov@attacker.example/`),
-  a backslash, or no `http://`/`https://` does not.
+  lowercased and IDNA-encoded (so full-width dots count as `.`), then the port and one trailing dot are dropped.
+  `news.example.gov` and `example.gov.` match `example.gov`; `evil-example.gov`, `example.gov.attacker.example` and
+  `example.gov..` do not. A URL with a user part (`https://example.gov@attacker.example/`), a backslash or
+  whitespace, or without `http://`/`https://`, is rejected outright: it never counts as official.
 - **Score.** One column per part, so the total can be checked by eye:
 
   | Part | Default |
@@ -227,15 +231,21 @@ which also lists the rules.
 
 - **Duplicate.** Titles become tokens (case-folded, punctuation and stopwords such as "how", "the" and "shorts"
   dropped, a plural `s` trimmed; Devanagari words stay whole). Similarity is the shared tokens over the tokens in
-  the shorter title, with at least two shared when both have two or more. At or above `duplicate_threshold` (0.6)
-  the best match is reported with its id, file and similarity.
+  the shorter title, with at least two shared when both have two or more. A one-word title or topic needs only that
+  one word shared, so a stock title such as "Weather" matches every topic with "weather" in it; give stock items
+  real titles. At or above `duplicate_threshold` (0.6) the best match is reported with its id, file and similarity.
 - **Decision**, first rule that applies: an `advice` topic is SKIP; every date passed is SKIP; a duplicate is MOVE
   (pull the made video forward, do not rebuild) when its score before the penalty reaches `move_min` (50), else
   SKIP; otherwise BUILD at or above `build_min` (60), else SKIP. Rows are listed BUILD, then MOVE, then SKIP, each
   highest score first.
 - **Timely check** (`--queue`, the `daily_cap` CSV). A queued item from `--today` on is flagged when it airs after
-  its event. The event date comes from a candidate whose stock match has the item's id, or from `event=YYYY-MM-DD`
-  in the row's note.
+  its event. The event date comes from `event=YYYY-MM-DD` in the row's note, else from the candidates whose stock
+  match has the item's id: their `event_date`, or their `deadline` when the event date is empty, and the earliest
+  one when several candidates match the same item.
+- **Output.** The Date column shows the date the days were counted to: the nearest upcoming one of `event_date` and
+  `deadline`, or the latest one when both have passed (CSV: `date_used`). In CSV output, a text cell that starts
+  with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`, so a spreadsheet opens it as text and not
+  as a formula; the numeric columns are written as numbers.
 
 ```bash
 python -m videoengine.trend_sweep examples/trend_sweep/candidates.example.csv \
