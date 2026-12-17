@@ -1,0 +1,8 @@
+id,topic,event_date,deadline,source_url,search_suggest,audience_fit,advice,notes
+c1,Exam results out on 7 January: where to check,2026-01-07,,https://results.example.gov/notice/12,yes,3,no,stock already covers it
+c2,ID card photo update portal opens,2026-01-08,,https://www.example.gov/id/notice-2026-01,yes,2,no,no stock found in any series
+c3,City bus fare rise next week,2026-01-06,,https://news.example.com/city/fares,yes,3,no,only a news report so far; find the official notice
+c4,Fuel subsidy form last date,,2026-01-12,https://example.gov.offers.example.com/form,no,2,no,"look-alike host, not the official site"
+c5,Which savings plan to buy before the tax year ends,,2026-03-31,https://regulator.example.org/circular-9,yes,2,yes,could only be told as advice
+c6,Extra coaches on holiday trains,2026-01-03,,https://rail.example.gov/press/88,yes,2,no,the date has passed
+c7,How to read an electricity bill,,,https://power.regulator.example.org/guide,yes,1,no,evergreen

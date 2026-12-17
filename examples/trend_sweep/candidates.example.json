@@ -1,0 +1,73 @@
+{
+  "candidates": [
+    {
+      "id": "c1",
+      "topic": "Exam results out on 7 January: where to check",
+      "event_date": "2026-01-07",
+      "source_url": "https://results.example.gov/notice/12",
+      "search_suggest": true,
+      "audience_fit": 3,
+      "advice": false,
+      "notes": "stock already covers it"
+    },
+    {
+      "id": "c2",
+      "topic": "ID card photo update portal opens",
+      "event_date": "2026-01-08",
+      "source_url": "https://www.example.gov/id/notice-2026-01",
+      "search_suggest": true,
+      "audience_fit": 2,
+      "advice": false,
+      "notes": "no stock found in any series"
+    },
+    {
+      "id": "c3",
+      "topic": "City bus fare rise next week",
+      "event_date": "2026-01-06",
+      "source_url": "https://news.example.com/city/fares",
+      "search_suggest": true,
+      "audience_fit": 3,
+      "advice": false,
+      "notes": "only a news report so far; find the official notice"
+    },
+    {
+      "id": "c4",
+      "topic": "Fuel subsidy form last date",
+      "deadline": "2026-01-12",
+      "source_url": "https://example.gov.offers.example.com/form",
+      "search_suggest": false,
+      "audience_fit": 2,
+      "advice": false,
+      "notes": "look-alike host, not the official site"
+    },
+    {
+      "id": "c5",
+      "topic": "Which savings plan to buy before the tax year ends",
+      "deadline": "2026-03-31",
+      "source_url": "https://regulator.example.org/circular-9",
+      "search_suggest": true,
+      "audience_fit": 2,
+      "advice": true,
+      "notes": "could only be told as advice"
+    },
+    {
+      "id": "c6",
+      "topic": "Extra coaches on holiday trains",
+      "event_date": "2026-01-03",
+      "source_url": "https://rail.example.gov/press/88",
+      "search_suggest": true,
+      "audience_fit": 2,
+      "advice": false,
+      "notes": "the date has passed"
+    },
+    {
+      "id": "c7",
+      "topic": "How to read an electricity bill",
+      "source_url": "https://power.regulator.example.org/guide",
+      "search_suggest": true,
+      "audience_fit": 1,
+      "advice": false,
+      "notes": "evergreen"
+    }
+  ]
+}

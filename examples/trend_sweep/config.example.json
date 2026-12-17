@@ -1,0 +1,39 @@
+{
+  "official_domains": [
+    "example.gov",
+    "regulator.example.org",
+    "weather.example.net"
+  ],
+  "weights": {
+    "urgency": [
+      [
+        1,
+        35
+      ],
+      [
+        3,
+        30
+      ],
+      [
+        7,
+        20
+      ],
+      [
+        14,
+        10
+      ],
+      [
+        30,
+        5
+      ]
+    ],
+    "official": 15,
+    "search_suggest": 20,
+    "audience_per_point": 10,
+    "duplicate_penalty": 50
+  },
+  "unofficial_cap": 40,
+  "build_min": 60,
+  "move_min": 50,
+  "duplicate_threshold": 0.6
+}

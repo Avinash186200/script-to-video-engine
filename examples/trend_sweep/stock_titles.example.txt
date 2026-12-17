@@ -1,0 +1,7 @@
+# Stock titles, one per line: id<TAB>title, or just the title. List every series, not only one.
+tip_01_en	Heat wave tomorrow? 5 ways to keep a room cool #Shorts
+tip_03_en	Library card renewal online in 3 steps
+tip_06_en	Exam result date: where to check it safely #Shorts
+quiz_02_en	Train timetable change: check your train number
+tip_07_en	Road closures for the city marathon
+Strong passwords in 30 seconds
