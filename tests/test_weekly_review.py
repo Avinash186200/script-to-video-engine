@@ -170,6 +170,13 @@ def test_cli_identical_headers_exit_2(tmp_path, capsys):
     assert "both mean views" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("data, row_no", [("A,S,en,2026-01-05,1,1,60,70,1,EXTRA\n", 2),
+                                          ("A,S,en,2026-01-05,1,1,60,70,1\nB,S,en,2026-01-05,1,1,60,70,1,X\n", 3)])
+def test_extra_cells_error_names_the_row(tmp_path, data, row_no):
+    with pytest.raises(ValueError, match=rf"m\.csv row {row_no}: more cells than the header"):
+        wr.load_csv(write_csv(tmp_path, HEADER + data))
+
+
 def test_load_csv_row_with_extra_cells(tmp_path):
     with pytest.raises(ValueError, match="more cells than the header"):
         wr.load_csv(write_csv(tmp_path, HEADER + "A,S,en,2026-01-05,1,1,60,70,1,EXTRA\n"))

@@ -164,12 +164,13 @@ def parse_rows(rows: list[dict], where: str = "input") -> dict:
     Each video has every key in ``FIELDS`` plus ``date``, ``weekday`` and ``swipe_pct``; missing values are None."""
     if not rows:
         return {"videos": [], "ignored_columns": [], "skipped_total_rows": 0}
+    for n, raw in enumerate(rows, start=2):   # row 1 is the header; DictReader puts extra cells under None
+        if None in raw:
+            raise ValueError(f"{where} row {n}: more cells than the header")
     mapping, ignored = map_headers(list(rows[0].keys()), where)
     videos, skipped = [], 0
-    for n, raw in enumerate(rows, start=2):   # row 1 is the header
+    for n, raw in enumerate(rows, start=2):
         loc = f"{where} row {n}"
-        if None in raw:
-            raise ValueError(f"{loc}: more cells than the header")
         cells = {f: raw.get(h) for h, f in mapping.items()}
         title = (cells.get("title") or "").strip()
         if title.lower() == "total":
