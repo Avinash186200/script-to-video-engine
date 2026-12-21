@@ -335,6 +335,16 @@ def test_markdown_without_traffic_source_or_videos():
     assert "No videos in this period" in empty and "# Weekly review: 2026-02-01 to ..." in empty
 
 
+def test_summary_line_counts_one_video_in_the_singular():
+    md = wr.to_markdown(wr.review(wr.parse_rows([row()])))
+    assert "\n1 video. Views 1,000," in md and "1 videos" not in md
+    md = wr.to_markdown(wr.review(wr.parse_rows([row(), row()])))
+    assert "\n2 videos. Views 2,000," in md
+    assert "only 2 videos: direction only, not proof" in md
+    md = wr.to_markdown(wr.review(wr.parse_rows([row()]), min_n=1))
+    assert "fewer than 1 video behind the number" in md
+
+
 def test_markdown_no_warnings_line():
     rows = [row(stayed_pct=str(50 + i)) for i in range(8)]
     md = wr.to_markdown(wr.review(wr.parse_rows(rows)))

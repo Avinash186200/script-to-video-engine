@@ -303,12 +303,12 @@ def decide(series_row: dict, overall: dict, min_n: int = MIN_N, drop_gap: float 
         n = min(s["n"], r["n"])
         if decision == "DROP":
             decision = "TRY"
-            reasons.append(f"only {n} videos: too few to drop, {SMALL}")
+            reasons.append(f"only {_plural(n, 'video')}: too few to drop, {SMALL}")
         elif decision == "KEEP":
             decision = "KEEP (direction only)"
-            reasons.append(f"only {n} videos: {SMALL}")
+            reasons.append(f"only {_plural(n, 'video')}: {SMALL}")
         else:
-            reasons.append(f"only {n} videos: {SMALL}")
+            reasons.append(f"only {_plural(n, 'video')}: {SMALL}")
     return {"series": name, "decision": decision, "reasons": reasons}
 
 
@@ -397,9 +397,9 @@ def to_markdown(result: dict) -> str:
     o = result["overall"]
     period = result["week"] or (f"{result['from'] or '...'} to {result['to'] or '...'}"
                                 if result["from"] or result["to"] else "all rows in the file")
-    note = f"`*` = fewer than {m} videos behind the number: {SMALL}."
+    note = f"`*` = fewer than {_plural(m, 'video')} behind the number: {SMALL}."
     lines = [f"# Weekly review: {period}", "",
-             (f"{result['videos']} videos. Views {_f(o['views_total']['value'], 0)}, engaged views "
+             (f"{_plural(result['videos'], 'video')}. Views {_f(o['views_total']['value'], 0)}, engaged views "
               f"{_f(o['engaged_views_total']['value'], 0)}, subscribers gained {_f(o['subs_total']['value'], 0)}."),
              ""]
     if result["videos"] == 0:
@@ -451,7 +451,7 @@ def to_markdown(result: dict) -> str:
             lines.append("| " + " | ".join(_cell(c) for c in (r["group"], r["n"], _f(v, 0), share)) + " |")
     lines += ["", "## Small-sample warnings", ""]
     if result["small_sample"]:
-        lines.append(f"Each of these rests on fewer than {m} videos: {SMALL}.")
+        lines.append(f"Each of these rests on fewer than {_plural(m, 'video')}: {SMALL}.")
         lines.append("")
         for w in result["small_sample"]:
             parts = ", ".join(f"{METRIC_LABEL[k]} n = {n}" for k, n in w["metrics"].items())
