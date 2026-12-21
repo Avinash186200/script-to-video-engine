@@ -205,9 +205,10 @@ def load_csv(path: str | Path) -> dict:
         reader = csv.DictReader(fh)
         if not reader.fieldnames:
             raise ValueError(f"{p.name}: empty file")
+        # Check the header line itself: DictReader keeps only the last of two identical headers.
+        map_headers(list(reader.fieldnames), p.name)
         rows = list(reader)
-        if not rows:   # a header only: still check the columns
-            map_headers(list(reader.fieldnames), p.name)
+        if not rows:
             return {"videos": [], "ignored_columns": [], "skipped_total_rows": 0}
     return parse_rows(rows, p.name)
 

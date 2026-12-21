@@ -159,6 +159,17 @@ def test_load_csv_header_only_and_empty(tmp_path):
         wr.load_csv(write_csv(tmp_path, "", "e.csv"))
 
 
+@pytest.mark.parametrize("text", ["Title,Series,Views,Views\nA,x,1,2\n", "Title,Series,Views,Views\n"])
+def test_load_csv_identical_headers_are_an_error(tmp_path, text):
+    with pytest.raises(ValueError, match="both mean views"):
+        wr.load_csv(write_csv(tmp_path, text))
+
+
+def test_cli_identical_headers_exit_2(tmp_path, capsys):
+    assert wr.main([str(write_csv(tmp_path, "Title,Series,Views,Views\nA,x,1,2\n"))]) == 2
+    assert "both mean views" in capsys.readouterr().err
+
+
 def test_load_csv_row_with_extra_cells(tmp_path):
     with pytest.raises(ValueError, match="more cells than the header"):
         wr.load_csv(write_csv(tmp_path, HEADER + "A,S,en,2026-01-05,1,1,60,70,1,EXTRA\n"))
