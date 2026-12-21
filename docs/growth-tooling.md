@@ -265,12 +265,74 @@ is 1 when the timely check flags a queued item, and 2, with a one-line `error:` 
 file, an unknown field, a bad date or config) or when `--out` would overwrite an input: a candidates, config,
 titles or queue file, any `jobs.json`, or a path inside a `--jobs` folder.
 
+## Weekly analytics review
+
+Once a week the numbers should decide what to make next. Read by eye, a table of thirty videos invites a story about
+the one that did well. `videoengine.weekly_review` writes the same review every week from one CSV export, with the
+rules written down and every thin number marked. The routine around it (what to export, how to read the review,
+what to change) is in [weekly-review-template.md](weekly-review-template.md).
+
+- **Input.** One CSV, one row per video. Headers are matched case-insensitively, ignoring spaces, brackets and `%`,
+  so Studio-style names work: `Video title`, `Stayed to watch (%)`, `Average percentage viewed (%)`,
+  `Subscribers gained`, `Video publish time`. `title` and `series` are required; `language`, `published`, `slot`,
+  `views`, `engaged_views`, `stayed_pct`, `avg_pct_viewed`, `subs_gained` and `traffic_source` are optional. Other
+  columns are ignored and listed under Notes. Two headers that mean the same field are an error. A row titled
+  `Total` is skipped.
+- **Missing values.** An empty cell, `n/a`, `na`, `-`, `--`, an en or em dash, `none` or `null`. A missing value is
+  left out of every median and total that uses it and is never read as 0; the review counts them at the top.
+  Numbers may carry thousands commas and a trailing `%`. Stayed % must be 0-100; views cannot be negative;
+  average % viewed can pass 100 (looping viewers); subscribers can be negative (net).
+- **Published.** `YYYY-MM-DD`, with an optional ` HH:MM` or `THH:MM` (seconds allowed), or `Jan 5, 2026` / `5 Jan
+  2026`. It gives the weekday. The slot is the `slot` column when given, else the hour of the published time
+  (`09:30` falls in `09:00`). `--from` and `--to` keep videos published in that range (both inclusive).
+- **Definitions.**
+
+  | Measure | Definition |
+  |---|---|
+  | Stayed % | of the people shown the Short in the feed, the share who stayed to watch (the export column) |
+  | Swipe % | 100 - stayed %, the share who swiped away; only where stayed % is given, never estimated from engaged views |
+  | Avg % viewed | average share of the video's length watched (the export column) |
+  | Subs per 1k views | total subscribers gained / total views x 1000, over videos with both numbers |
+  | Median | the middle value (the mean of the middle two for an even count) over videos with that number |
+
+- **Small samples.** Every median, total and rate built from fewer than `--min-n` videos (default 8) is marked `*`,
+  and each group with such a number is listed under "Small-sample warnings" with the count per measure: direction
+  only, not proof. Eight is a floor for reading a direction, not a significance test.
+- **Keep / try / drop**, per series, against all videos in the review:
+
+  | Decision | Rule |
+  |---|---|
+  | KEEP | median stayed % at or above all videos' median, and subs per 1k views at or above all videos' |
+  | DROP | median stayed % at least `--drop-gap` points (default 10) below, and subs per 1k views below half of all videos', with `--min-n` or more videos |
+  | TRY | everything else: mixed signals, missing data, or a DROP with fewer than `--min-n` videos |
+
+  A KEEP with fewer than `--min-n` videos is written "KEEP (direction only)". The review also names the weekday and
+  the slot with the highest median stayed %, marked direction only when it rests on fewer than `--min-n` videos.
+
+```bash
+python -m videoengine.weekly_review examples/weekly_review/metrics.example.csv --week "5-11 Jan 2026" \
+    --out output/weekly_review.md
+# 27 videos, 3 series: KEEP 2, TRY 0, DROP 1; 10 small-sample warnings -> output/weekly_review.md
+```
+
+On the fictional example, "Quick facts" (12 videos) is KEEP: median stayed 64.4% against 60.9% for all videos and
+1.52 subscribers per 1,000 views against 1.21. "Money basics" (10 videos) is DROP: 10.4 points below on stayed %
+and 0.55 subscribers per 1,000 views. "Office humour" looks best on both measures but has 5 videos, so it is "KEEP
+(direction only)", and every weekday (2-5 videos each) is marked `*`. `--format json` gives the same numbers for a
+script.
+
+It reads one file and makes no network call. The exit code is 2, with a one-line `error:` message, on bad input (an
+unreadable file, a missing required column, two columns with one meaning, a bad number or date, bad `--from`,
+`--to` or `--min-n`) or when `--out` is the input file.
+
 ## Sample inputs
 
 - `examples/lessons/arch_evolution.py`: a full ten-minute lesson on how AI assistant architecture evolves.
 - `examples/shorts/s48`-`s52`: five Shorts cut from that lesson.
 - `examples/*.example.csv` / `*.example.json`: one input file for each tool above.
 - `examples/seo_update/` and `examples/trend_sweep/`: the inputs for the SEO update and the trend sweep.
+- `examples/weekly_review/metrics.example.csv`: 27 made-up videos in three series, with Studio-style headers, a
+  `Total` row and a few missing values, for the weekly review.
 
 ## Tests
 
@@ -283,4 +345,6 @@ carry-over, slot rules and the CLI. `tests/test_seo_update.py` covers the SEO di
 changes, unchanged fields left out, CRLF, Devanagari titles, missing fields, every check and the CLI.
 `tests/test_trend_sweep.py` covers the trend sweep: official-domain matching with look-alike hosts, IDN, ports and
 missing schemes, urgency steps, duplicate detection, the score breakdown and cap, every decision rule, the timely
-check, the output formats and the CLI. No rendering, no network.
+check, the output formats and the CLI. `tests/test_weekly_review.py` covers the weekly review: header aliases,
+missing values, number and date parsing, medians, subscribers per 1,000 views, grouping, the small-sample warning,
+each keep / try / drop rule, the Markdown output and the CLI. No rendering, no network.

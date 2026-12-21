@@ -160,6 +160,7 @@ python -m videoengine.daily_cap examples/upload_queue.example.csv --start 2026-0
 python -m videoengine.seo_update examples/seo_update/videos examples/seo_update/changes.example.json   # SEO diff
 python -m videoengine.trend_sweep examples/trend_sweep/candidates.example.csv --config examples/trend_sweep/config.example.json \
     --titles examples/trend_sweep/stock_titles.example.txt --queue examples/trend_sweep/queue.example.csv --today 2026-01-05   # daily sweep
+python -m videoengine.weekly_review examples/weekly_review/metrics.example.csv --week "5-11 Jan 2026"   # weekly review
 ```
 
 | Tool | Input | Output |
@@ -176,6 +177,7 @@ python -m videoengine.trend_sweep examples/trend_sweep/candidates.example.csv --
 | `daily_cap` | CSV upload queue + caps, slots, priority order | per-day counts and moves (`--write` rewrites the queue) |
 | `seo_update` | folder of `jobs.json` + proposed title/description/tag changes (JSON or CSV) | metadata-only diff as JSON: per video and field, old -> new, with failed checks |
 | `trend_sweep` | candidate topics (CSV or JSON) + official domains + stock titles (+ the upload queue) | ranked research table (Markdown, CSV or JSON) with a score breakdown and BUILD / MOVE / SKIP per topic, plus queued items that air after their event |
+| `weekly_review` | per-video metrics CSV (title, series, language, published, views, engaged views, stayed %, avg % viewed, subscribers, traffic source) | Markdown (or JSON) weekly review: retention, swipe rate, subscribers by series, medians by series, language, weekday and slot, small-sample warnings, keep / try / drop per series |
 
 Which long video a Short links to is looked up from data: the script's `related_video`, then the config by id or
 number prefix, then `source_episode`, then a default. A Short with no match is still prepared, without the link.
@@ -200,6 +202,26 @@ passed dates are SKIP. With the upload queue it also flags queued videos that wo
 files only. The daily template and the rules are in [docs/trend-sweep-template.md](docs/trend-sweep-template.md);
 details in [docs/growth-tooling.md](docs/growth-tooling.md#trend-sweep).
 
+### Weekly analytics review
+
+`weekly_review` reads one CSV export of per-video metrics and writes the same review every week, from the same
+written rules. Retention is stayed-to-watch % and average % viewed; swipe rate is defined as 100 - stayed %, and is
+only reported where stayed % is given. It adds subscribers and subscribers per 1,000 views by series, medians by
+series, language, weekday and slot, and a keep / try / drop line per series. Any number that rests on fewer than 8
+videos is marked `*` and listed as "direction only, not proof", and a series with fewer than 8 videos is never
+dropped. Missing values (`n/a`, a dash, an empty cell) are left out, never read as 0. On the fictional example
+(27 videos, three series), the review comes out like this:
+
+| Series | Videos | Median stayed % | Median swipe % | Subs per 1k views | Decision |
+|---|---|---|---|---|---|
+| Quick facts | 12 | 64.4 | 35.6 | 1.52 | KEEP |
+| Money basics | 10 | 50.5 | 49.5 | 0.55 | DROP |
+| Office humour | 5* | 65.4* | 34.6* | 2.14* | KEEP (direction only) |
+
+All videos: median stayed 60.9%, 1.21 subscribers per 1,000 views. Synthetic data; the numbers show the rules at
+work, not a real channel. The weekly routine is in [docs/weekly-review-template.md](docs/weekly-review-template.md);
+the rules in [docs/growth-tooling.md](docs/growth-tooling.md#weekly-analytics-review).
+
 ## Layout
 
 ```
@@ -220,9 +242,10 @@ videoengine/
     daily_cap.py    per-language daily upload cap over a CSV queue
     seo_update.py   metadata-only diff of proposed SEO changes against jobs.json
     trend_sweep.py  daily sweep: official-source rule, stock duplicate check, scored BUILD/MOVE/SKIP table
-examples/           lesson_example.py · short_example.py · lessons/ · shorts/ · seo_update/ · trend_sweep/ · *.example.csv/json inputs
-tests/              test_check_mode.py (rendering) · test_growth_tools.py, test_shorts_standard.py, test_daily_cap.py, test_seo_update.py, test_trend_sweep.py
-docs/               README.md (index) · how-it-works.md · growth-tooling.md · trend-sweep-template.md · the four preview images
+    weekly_review.py  weekly analytics review: retention, swipe rate, subscribers by series, keep/try/drop
+examples/           lesson_example.py · short_example.py · lessons/ · shorts/ · seo_update/ · trend_sweep/ · weekly_review/ · *.example.csv/json inputs
+tests/              test_check_mode.py (rendering) · test_growth_tools.py, test_shorts_standard.py, test_daily_cap.py, test_seo_update.py, test_trend_sweep.py, test_weekly_review.py
+docs/               README.md (index) · how-it-works.md · growth-tooling.md · trend-sweep-template.md · weekly-review-template.md · the four preview images
 channel.example.json  copy to channel.json (git-ignored) for the growth tools
 output/             created by the engines, git-ignored
 banned_words.example.txt   copy to banned_words.txt (git-ignored) to switch on the private-word check
