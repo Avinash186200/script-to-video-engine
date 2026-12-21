@@ -138,13 +138,8 @@ def parse_published(v, where: str) -> tuple[dt.date | None, str | None]:
     raise ValueError(f"{where}: published {v!r} is not a date (use YYYY-MM-DD, optionally with HH:MM)")
 
 
-def parse_rows(rows: list[dict], where: str = "input") -> dict:
-    """Raw CSV rows (header -> cell) -> ``{"videos": [...], "ignored_columns": [...], "skipped_total_rows": n}``.
-
-    Each video has every key in ``FIELDS`` plus ``date``, ``weekday`` and ``swipe_pct``; missing values are None."""
-    if not rows:
-        return {"videos": [], "ignored_columns": [], "skipped_total_rows": 0}
-    headers = list(rows[0].keys())
+def map_headers(headers: list, where: str = "input") -> tuple[dict, list]:
+    """(header -> field, ignored headers). Raises on a missing required column or two headers with one meaning."""
     mapping, ignored, seen = {}, [], {}
     for h in headers:
         if h is None:
@@ -160,6 +155,16 @@ def parse_rows(rows: list[dict], where: str = "input") -> dict:
     missing = [f for f in REQUIRED if f not in seen]
     if missing:
         raise ValueError(f"{where}: missing required column(s) {', '.join(missing)}")
+    return mapping, ignored
+
+
+def parse_rows(rows: list[dict], where: str = "input") -> dict:
+    """Raw CSV rows (header -> cell) -> ``{"videos": [...], "ignored_columns": [...], "skipped_total_rows": n}``.
+
+    Each video has every key in ``FIELDS`` plus ``date``, ``weekday`` and ``swipe_pct``; missing values are None."""
+    if not rows:
+        return {"videos": [], "ignored_columns": [], "skipped_total_rows": 0}
+    mapping, ignored = map_headers(list(rows[0].keys()), where)
     videos, skipped = [], 0
     for n, raw in enumerate(rows, start=2):   # row 1 is the header
         loc = f"{where} row {n}"
@@ -202,7 +207,7 @@ def load_csv(path: str | Path) -> dict:
             raise ValueError(f"{p.name}: empty file")
         rows = list(reader)
         if not rows:   # a header only: still check the columns
-            parse_rows([{h: "" for h in reader.fieldnames}], p.name)
+            map_headers(list(reader.fieldnames), p.name)
             return {"videos": [], "ignored_columns": [], "skipped_total_rows": 0}
     return parse_rows(rows, p.name)
 
