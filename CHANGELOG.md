@@ -3,6 +3,22 @@
 All notable changes to this repository are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.7.0] - 2026-12-21
+
+### Added
+- `videoengine.weekly_review`: a per-video metrics CSV -> a Markdown (or JSON) weekly review. Retention as
+  stayed-to-watch % and average % viewed; swipe rate defined as 100 - stayed %, only where stayed % is given;
+  subscribers and subscribers per 1,000 views by series; medians by series, language, weekday and slot; views by
+  traffic source; the best and worst videos by stayed %. Every number from fewer than 8 videos (`--min-n`) is
+  marked `*` and listed as "direction only, not proof". A keep / try / drop line per series from written rules
+  (`--drop-gap`, default 10 points); a series with fewer than 8 videos is never dropped. Studio-style headers
+  work; missing values (`n/a`, dashes, empty cells) are left out, never read as 0; a `Total` row is skipped.
+  `--from` / `--to` filter by published date. Reads one file only. Exit code 2 on bad input or an `--out` path
+  that is the input.
+- `docs/weekly-review-template.md`: the weekly routine (export, run, read, decide) and its rules.
+- A fictional sample, `examples/weekly_review/metrics.example.csv`, `tests/test_weekly_review.py`, a README section
+  and a new section in `docs/growth-tooling.md`.
+
 ## [1.6.0] - 2026-12-17
 
 ### Added
