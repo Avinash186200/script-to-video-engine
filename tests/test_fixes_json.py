@@ -93,7 +93,56 @@ def test_protected_missing_and_wrong_type_fields():
     assert "protected" in fj.apply_fix(j, fix("v", "file", "v.mp4", "w.mp4"))
     assert fj.apply_fix(j, fix("v", "title", "x", "y")) == "field 'title' not in job"
     assert "int" in fj.apply_fix(j, fix("v", "views", "3", "4"))
-    assert fj.apply_fix(j, fix("v", "audit_marker", "PENDING", "OK"), protected=()) == ""
+    # id, file and audit_marker stay protected even with an empty list; the rest of the list can change
+    assert "protected" in fj.apply_fix(j, fix("v", "audit_marker", "PENDING", "OK"), protected=())
+    assert "protected" in fj.apply_fix(j, fix("v", "id", "v", "w"), protected=())
+    c = job("v", captions="v.srt")
+    assert "protected" in fj.apply_fix(c, fix("v", "captions", "v.srt", "w.srt"))
+    assert fj.apply_fix(c, fix("v", "captions", "v.srt", "w.srt"), protected=()) == ""
+
+
+def test_cli_protect_can_only_add_to_the_always_protected_fields(tmp_path, capsys):
+    path = write_jobs(tmp_path / "a", [job("v1", captions="v1.srt", note="draft")])
+    fixes = tmp_path / "f.json"
+    fixes.write_text(json.dumps([["v1", "id", "v1", "v2"], ["v1", "file", "v1.mp4", "x.mp4"]]), encoding="utf-8")
+    assert fj.main([str(tmp_path / "a"), str(fixes), "--protect", "", "--write", "--tag", "t"]) == 1
+    assert capsys.readouterr().out.count("is protected") == 2
+    assert json.loads(path.read_text(encoding="utf-8"))[0]["id"] == "v1"
+    fixes.write_text(json.dumps([["v1", "note", "draft", "final"]]), encoding="utf-8")
+    assert fj.main([str(tmp_path / "a"), str(fixes), "--protect", "note"]) == 1
+    assert "'note' is protected" in capsys.readouterr().out
+    fixes.write_text(json.dumps([["v1", "captions", "v1.srt", "v1_new.srt"]]), encoding="utf-8")
+    assert fj.main([str(tmp_path / "a"), str(fixes), "--protect", "note"]) == 0
+
+
+def test_overlapping_matches_count_as_more_than_one():
+    assert fj.count_overlapping("aaa", "aa") == 2
+    assert fj.count_overlapping("abcabc", "abc") == 2
+    assert fj.count_overlapping("abc", "x") == 0
+    j = job("v", description="aaa")
+    assert fj.apply_fix(j, fix("v", "description", "aa", "b")) == "old text found 2 times (need exactly 1)"
+    assert j["description"] == "aaa"
+
+
+def test_a_fix_that_wraps_its_old_text_is_not_applied_twice():
+    j = job("v", description="Free up storage today.")
+    f = fix("v", "description", "storage", "phone storage")
+    assert fj.apply_fix(j, f) == ""
+    assert j["description"] == "Free up phone storage today."
+    assert fj.apply_fix(j, f) == "already applied: the new text is already in the field"
+    assert j["description"] == "Free up phone storage today."
+
+
+def test_prepending_hashtags_before_the_tail_is_not_applied_twice(tmp_path):
+    path = write_jobs(tmp_path / "a", [job("v1", description="One idea.\n\n#PhoneTips #Shorts")])
+    fixes = [fix("v1", "description", "#Shorts", "#StorageFull #FreeUpSpace #Shorts")]
+    first, _ = fj.apply_all(tmp_path, fixes, write=True, tag="a")
+    assert first[0].written
+    after = path.read_bytes()
+    assert json.loads(after)[0]["description"].endswith("#PhoneTips #StorageFull #FreeUpSpace #Shorts")
+    second, _ = fj.apply_all(tmp_path, fixes, write=True, tag="b")
+    assert second[0].failed[0][1].startswith("already applied") and not second[0].written
+    assert path.read_bytes() == after
 
 
 def test_one_failed_fix_means_the_file_is_not_written(tmp_path):

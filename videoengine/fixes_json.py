@@ -13,13 +13,17 @@ A bare list of fix objects works too, and so does a row ``[id, field, old, new]`
 
 Rules
 
-- ``old`` must occur **exactly once** in a text field. Zero means the text has changed since the review; two or
-  more means the fix is ambiguous. Both fail, with the count.
+- ``old`` must occur **exactly once** in a text field, overlapping matches counted (``aa`` is twice in ``aaa``).
+  Zero means the text has changed since the review; two or more means the fix is ambiguous. Both fail, with the
+  count.
+- A fix whose ``new`` contains its ``old`` (adding words around a phrase, hashtags before ``#Shorts``) fails as
+  "already applied" when ``new`` is already in the field, so a second run cannot apply it again.
 - In a list field (tags), ``old`` must be exactly one element. An empty ``new`` removes it; a ``new`` that is
   already in the list fails.
 - Fixes to one field apply in order, each checked against the value the one before left.
-- Protected fields are never edited by a text fix: ``id``, ``file``, ``captions``, ``cover`` and the audit marker
-  field ``audit_marker`` (``--protect`` replaces the list). Markers and files change only in the swap step.
+- Protected fields are never edited by a text fix. ``id``, ``file`` and the audit marker field ``audit_marker`` are
+  always protected; ``captions`` and ``cover`` are too by default, and ``--protect`` sets that second list (it can
+  add fields, never remove the first three). Markers and files change only in the swap step.
 - All or nothing per file: one failed fix and that file is not written.
 - The file keeps its format: byte-order mark, indent, LF or CRLF, final newline, key order, and non-ASCII text as
   written (or ``\\uXXXX`` escapes, if that is how the file was saved). A file that this tool could not write back
@@ -43,7 +47,8 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-PROTECTED = ("id", "file", "captions", "cover", "audit_marker")
+ALWAYS_PROTECTED = ("id", "file", "audit_marker")
+PROTECTED = (*ALWAYS_PROTECTED, "captions", "cover")
 BOM = b"\xef\xbb\xbf"
 FENCE = re.compile(r"```json[ \t]*\r?\n(.*?)\r?\n[ \t]*```", re.S)
 
@@ -185,15 +190,29 @@ def find_jobs(folder: str | Path) -> dict[str, Path]:
 
 
 # ------------------------------------------------------------------ applying
+def count_overlapping(text: str, sub: str) -> int:
+    """How often ``sub`` occurs in ``text``, overlapping matches included (``str.count`` skips those)."""
+    n, i = 0, text.find(sub)
+    while i != -1:
+        n += 1
+        i = text.find(sub, i + 1)
+    return n
+
+
 def apply_fix(job: dict, fix: Fix, protected=PROTECTED) -> str:
-    """Apply one fix to a job in place. Returns "" on success, else the reason it failed (the job is unchanged)."""
-    if fix.field in protected:
+    """Apply one fix to a job in place. Returns "" on success, else the reason it failed (the job is unchanged).
+
+    ``id``, ``file`` and ``audit_marker`` are protected whatever ``protected`` says.
+    """
+    if fix.field in protected or fix.field in ALWAYS_PROTECTED:
         return f"field {fix.field!r} is protected; it changes only in the swap step"
     if fix.field not in job:
         return f"field {fix.field!r} not in job"
     value = job[fix.field]
     if isinstance(value, str):
-        n = value.count(fix.old)
+        if fix.old in fix.new and fix.new in value:
+            return "already applied: the new text is already in the field"
+        n = count_overlapping(value, fix.old)
         if n != 1:
             return f"old text found {n} times (need exactly 1)"
         job[fix.field] = value.replace(fix.old, fix.new)
@@ -261,12 +280,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("fixes", help="fixes as .json, or a Markdown review with ```json blocks")
     ap.add_argument("--write", action="store_true", help="write the files (default: dry run)")
     ap.add_argument("--tag", default="", help="backup suffix: jobs.json.before_<tag> (needed with --write)")
-    ap.add_argument("--protect", help=f"comma-separated protected fields (default: {','.join(PROTECTED)})")
+    ap.add_argument("--protect", help=f"comma-separated fields to protect besides {','.join(ALWAYS_PROTECTED)} "
+                                      f"(default: {','.join(PROTECTED[len(ALWAYS_PROTECTED):])})")
     ap.add_argument("--allow-reformat", action="store_true", help="write a file even if its layout changes")
     a = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    protected = tuple(s.strip() for s in a.protect.split(",") if s.strip()) if a.protect is not None else PROTECTED
+    extra = tuple(s.strip() for s in a.protect.split(",") if s.strip()) if a.protect is not None else PROTECTED
+    protected = tuple(dict.fromkeys((*ALWAYS_PROTECTED, *extra)))
     try:
         if a.write and not re.fullmatch(r"[A-Za-z0-9_-]+", a.tag):
             raise ValueError("--write needs --tag with letters, digits, '-' or '_' only")
