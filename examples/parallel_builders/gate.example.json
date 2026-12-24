@@ -1,0 +1,13 @@
+{
+  "min_hashtags": 20,
+  "max_hashtags": 30,
+  "max_len": 26,
+  "tail": [
+    "#Shorts"
+  ],
+  "banned": [
+    "examplebrand"
+  ],
+  "min_tags": 16,
+  "max_tags": 25
+}
