@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import datetime as dt
 import re
 import shutil
 import sys
@@ -32,6 +33,17 @@ from pathlib import Path
 
 WHEN = re.compile(r"\d{4}-\d\d-\d\d \d\d:\d\d")
 TAG = re.compile(r"[A-Za-z0-9_-]+")
+
+
+def is_time(text: str) -> bool:
+    """True for a real ``YYYY-MM-DD HH:MM`` time (so not ``2026-13-45 99:99``)."""
+    if not WHEN.fullmatch(text):
+        return False
+    try:
+        dt.datetime.strptime(text, "%Y-%m-%d %H:%M")
+    except ValueError:
+        return False
+    return True
 
 
 def backup(path: str | Path, tag: str) -> Path:
@@ -78,7 +90,7 @@ def retime(path: str | Path, item: str, when: str, tag: str) -> tuple[str, Path]
     item is on no row or on more than one, when the new time is malformed, and when another row already has it.
     """
     p = Path(path)
-    if not WHEN.fullmatch(when):
+    if not is_time(when):
         raise ValueError(f"time must be YYYY-MM-DD HH:MM, got {when!r}")
     raw = _read_lf(p)
     lines = raw.decode("utf-8").split("\n")
@@ -91,7 +103,7 @@ def retime(path: str | Path, item: str, when: str, tag: str) -> tuple[str, Path]
         raise ValueError(f"item {item!r} is on {len(hits)} rows (need exactly 1)")
     n = hits[0]
     old = lines[n][:16]
-    if not WHEN.fullmatch(old) or lines[n][16:17] != ",":
+    if not is_time(old) or lines[n][16:17] != ",":
         raise ValueError(f"row {n + 1} does not start with a YYYY-MM-DD HH:MM time: {lines[n]!r}")
     if old == when:
         raise ValueError(f"{item} is already at {when}")

@@ -39,6 +39,9 @@ def test_retime_keeps_position_when_the_new_time_sorts_elsewhere(queue):
 @pytest.mark.parametrize("item, when, message", [
     ("ghost_en", "2026-01-07 09:30", "on 0 rows"),
     ("tip_07_en", "2026-1-7 9:30", "YYYY-MM-DD HH:MM"),
+    ("tip_07_en", "2026-13-45 99:99", "YYYY-MM-DD HH:MM"),
+    ("tip_07_en", "2026-02-30 09:30", "YYYY-MM-DD HH:MM"),
+    ("tip_07_en", "2026-01-07 24:00", "YYYY-MM-DD HH:MM"),
     ("tip_07_en", "2026-01-06 11:00", "already at"),
     ("tip_07_en", "2026-01-06 09:30", "already used on row"),
 ])
@@ -47,6 +50,17 @@ def test_retime_refusals_write_nothing(queue, item, when, message):
         sf.retime(queue, item, when, "t")
     assert queue.read_bytes() == QUEUE
     assert not queue.with_name("queue.csv.before_t").exists()
+
+
+def test_retime_refuses_a_row_whose_own_time_is_not_real(queue):
+    queue.write_bytes(QUEUE + b"2026-13-45 99:99,tip_09_en,en,general,\n")
+    with pytest.raises(ValueError, match="does not start with a YYYY-MM-DD HH:MM time"):
+        sf.retime(queue, "tip_09_en", "2026-01-09 09:30", "t")
+
+
+def test_is_time():
+    assert sf.is_time("2028-02-29 23:59")
+    assert not sf.is_time("2026-02-29 10:00") and not sf.is_time("2026-01-07 9:30")
 
 
 def test_retime_refuses_an_item_on_two_rows(queue):
