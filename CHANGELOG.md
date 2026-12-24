@@ -3,6 +3,35 @@
 All notable changes to this repository are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.8.0] - 2026-12-24
+
+### Added
+- `docs/parallel-builders.md`: how several builders run at once without losing work. One file prefix per builder
+  (fork a sibling's chain, never edit it; shared library files are read-only); shared files append-only, with a
+  queue edit changing only one row's date and time, LF kept, a `.before_<tag>` backup and never a sort; builders
+  stop at STAGED with the evidence in `STAGED.md`; an independent, read-only auditor gives PUBLISH-OK,
+  FIX-THEN-PUBLISH or NOT-OK, with text fixes as JSON; then fixes, markers and the swap, in that order, with the
+  originals kept. Also the re-cut lane (narrow scope, priority by air date, an upload hold and a fallback), the
+  pre-air review with fixes as JSON, the gate before upload, a worked example and checklists per role.
+- `videoengine.fixes_json`: reviewed text fixes (a JSON file, or every ```` ```json ```` block in a Markdown review)
+  applied to `jobs.json` files. A text fix needs its `old` exactly once; a list fix replaces or removes exactly one
+  element. Protected fields (`id`, `file`, `captions`, `cover`, `audit_marker`) are never changed by a fix. All or
+  nothing per file. The file keeps its byte-order mark, indent, LF or CRLF, final newline, key order and escapes;
+  a file in another layout is refused unless `--allow-reformat`. Dry run by default; `--write --tag` makes a
+  `.before_<tag>` backup once. A fix that was already applied fails, so running a review twice is safe. Exit code
+  1 on a failed fix or unknown id, 2 on bad input.
+- `videoengine.hashtag_gate`: the pre-upload check of every job under a folder. The description must end in a
+  hashtag line of 20-30 hashtags, each 3-26 characters after the `#` (letters, marks, digits and `_`, so non-Latin
+  scripts work), not only digits, no duplicates, no banned word, ending with a set tail (default `#Shorts`); and
+  16-25 tags within Studio's 500-character count. Every limit is data; an unknown config key is an error. Exit code
+  1 when any job fails, 2 on bad input.
+- `videoengine.shared_files`: `append` adds lines at the end of a shared file and `retime` moves one queue row to a
+  new date and time in place. Both refuse CRLF files, a line with a line break, a duplicate line, an item on no row
+  or several rows, and a time already in use, and back up to `.before_<tag>` once before writing.
+- Fictional sample inputs in `examples/parallel_builders/`, `tests/test_fixes_json.py`,
+  `tests/test_hashtag_gate.py`, `tests/test_shared_files.py`, a README section and a section in
+  `docs/growth-tooling.md`.
+
 ## [1.7.0] - 2026-12-21
 
 ### Added
