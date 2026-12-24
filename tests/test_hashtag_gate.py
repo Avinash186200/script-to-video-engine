@@ -69,7 +69,7 @@ def test_length_characters_digits_duplicates_and_tail():
     assert f"{tags[0]}: 27 characters (need 3-26)" in probs
     assert "#ab: 2 characters (need 3-26)" in probs
     assert "#2026: only digits" in probs
-    assert "#Phone-Tips: only letters, digits and _ after the #" in probs
+    assert "#Phone-Tips: only letters, digits and _ after the #, with at least one letter or digit" in probs
     assert any(p.startswith("duplicate hashtags:") for p in probs)
     assert hg.check_hashtags(line()[:-1] + ["#Extra"], CFG)[-1] == "line must end with #Shorts"
 
@@ -86,7 +86,21 @@ def test_hindi_hashtags_with_zero_width_joiners_pass():
     tags[1] = "#\u0930\u094d\u200c\u092f\u093e\u0924\u094d\u0930\u093e"   # with a zero-width non-joiner
     assert hg.check_hashtags(tags, CFG) == []
     tags[2] = "#Phone\u200bTips"   # a zero-width space is still not allowed
-    assert hg.check_hashtags(tags, CFG) == [f"{tags[2]}: only letters, digits and _ after the #"]
+    assert hg.check_hashtags(tags, CFG) == [f"{tags[2]}: only letters, digits and _ after the #, with at least one letter or digit"]
+
+
+@pytest.mark.parametrize("body", ["\u200d\u200d\u200d", "\u200c\u200d\u200c", "___", "\u200d_\u0947"])
+def test_a_hashtag_with_no_letter_or_digit_fails(body):
+    tags = line()
+    tags[0] = "#" + body
+    assert hg.check_hashtags(tags, CFG) == [
+        f"{tags[0]}: only letters, digits and _ after the #, with at least one letter or digit"]
+
+
+def test_a_hindi_hashtag_with_a_joiner_still_passes():
+    tags = line()
+    tags[0] = "#\u0939\u093f\u0902\u0926\u0940\u200d\u0936\u0949\u0930\u094d\u091f\u094d\u0938"
+    assert hg.check_hashtags(tags, CFG) == []
 
 
 def test_banned_words_match_inside_a_hashtag_case_insensitively():

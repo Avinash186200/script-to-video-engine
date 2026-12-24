@@ -9,7 +9,8 @@ Hashtag line (the last paragraph of the description, every word starting with ``
 - it exists, and nothing comes after it;
 - between ``min_hashtags`` and ``max_hashtags`` hashtags (default 20-30);
 - each one: ``min_len``-``max_len`` characters after the ``#`` (default 3-26), only letters, marks, digits and
-  ``_``, plus the zero-width joiner and non-joiner (so Devanagari and other scripts work), not only digits;
+  ``_``, plus the zero-width joiner and non-joiner (so Devanagari and other scripts work), with at least one letter
+  or digit, not only digits;
 - no duplicates (case-insensitive) and no banned word inside any hashtag (``banned``, lowercase substrings, for
   brand or private names);
 - it ends with ``tail``, in order (default ``["#Shorts"]``).
@@ -103,7 +104,9 @@ _JOINERS = {"\u200c", "\u200d"}
 
 
 def _body_ok(body: str) -> bool:
-    return all(ch == "_" or ch in _JOINERS or unicodedata.category(ch)[0] in "LMN" for ch in body)
+    """Letters, marks, digits, ``_`` and joiners only, with at least one letter or digit (any script)."""
+    allowed = all(ch == "_" or ch in _JOINERS or unicodedata.category(ch)[0] in "LMN" for ch in body)
+    return allowed and any(unicodedata.category(ch)[0] in "LN" for ch in body)
 
 
 def check_hashtags(tags: list[str], cfg: dict | None = None) -> list[str]:
@@ -118,7 +121,7 @@ def check_hashtags(tags: list[str], cfg: dict | None = None) -> list[str]:
         if not cfg["min_len"] <= len(body) <= cfg["max_len"]:
             out.append(f"{h}: {len(body)} characters (need {cfg['min_len']}-{cfg['max_len']})")
         if not _body_ok(body):
-            out.append(f"{h}: only letters, digits and _ after the #")
+            out.append(f"{h}: only letters, digits and _ after the #, with at least one letter or digit")
         elif body.isdigit():
             out.append(f"{h}: only digits")
         hits = [b for b in cfg["banned"] if b in body.lower()]
