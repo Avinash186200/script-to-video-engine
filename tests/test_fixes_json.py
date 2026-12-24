@@ -93,15 +93,17 @@ def test_protected_missing_and_wrong_type_fields():
     assert "protected" in fj.apply_fix(j, fix("v", "file", "v.mp4", "w.mp4"))
     assert fj.apply_fix(j, fix("v", "title", "x", "y")) == "field 'title' not in job"
     assert "int" in fj.apply_fix(j, fix("v", "views", "3", "4"))
-    # id, file and audit_marker stay protected even with an empty list; the rest of the list can change
+    # the default fields stay protected even with an empty list; a list only adds fields
     assert "protected" in fj.apply_fix(j, fix("v", "audit_marker", "PENDING", "OK"), protected=())
     assert "protected" in fj.apply_fix(j, fix("v", "id", "v", "w"), protected=())
-    c = job("v", captions="v.srt")
-    assert "protected" in fj.apply_fix(c, fix("v", "captions", "v.srt", "w.srt"))
-    assert fj.apply_fix(c, fix("v", "captions", "v.srt", "w.srt"), protected=()) == ""
+    c = job("v", captions="v.srt", cover="v.jpg", note="draft")
+    assert "protected" in fj.apply_fix(c, fix("v", "captions", "v.srt", "w.srt"), protected=())
+    assert "protected" in fj.apply_fix(c, fix("v", "cover", "v.jpg", "w.jpg"), protected=("note",))
+    assert "protected" in fj.apply_fix(c, fix("v", "note", "draft", "final"), protected=("note",))
+    assert fj.apply_fix(c, fix("v", "note", "draft", "final")) == ""
 
 
-def test_cli_protect_can_only_add_to_the_always_protected_fields(tmp_path, capsys):
+def test_cli_protect_only_adds_to_the_protected_fields(tmp_path, capsys):
     path = write_jobs(tmp_path / "a", [job("v1", captions="v1.srt", note="draft")])
     fixes = tmp_path / "f.json"
     fixes.write_text(json.dumps([["v1", "id", "v1", "v2"], ["v1", "file", "v1.mp4", "x.mp4"]]), encoding="utf-8")
@@ -111,8 +113,28 @@ def test_cli_protect_can_only_add_to_the_always_protected_fields(tmp_path, capsy
     fixes.write_text(json.dumps([["v1", "note", "draft", "final"]]), encoding="utf-8")
     assert fj.main([str(tmp_path / "a"), str(fixes), "--protect", "note"]) == 1
     assert "'note' is protected" in capsys.readouterr().out
+    # --protect adds to the defaults: captions and cover stay protected
     fixes.write_text(json.dumps([["v1", "captions", "v1.srt", "v1_new.srt"]]), encoding="utf-8")
+    assert fj.main([str(tmp_path / "a"), str(fixes), "--protect", "note"]) == 1
+    assert "'captions' is protected" in capsys.readouterr().out
+    write_jobs(tmp_path / "a", [job("v1", cover="v1.jpg")])
+    fixes.write_text(json.dumps([["v1", "cover", "v1.jpg", "v2.jpg"]]), encoding="utf-8")
+    assert fj.main([str(tmp_path / "a"), str(fixes), "--protect", "note", "--write", "--tag", "t"]) == 1
+    assert "'cover' is protected" in capsys.readouterr().out
+    assert json.loads(path.read_text(encoding="utf-8"))[0]["cover"] == "v1.jpg"
+    # an unprotected field still applies
+    write_jobs(tmp_path / "a", [job("v1", note="draft")])
+    fixes.write_text(json.dumps([["v1", "description", "Line one.", "Line 1."]]), encoding="utf-8")
     assert fj.main([str(tmp_path / "a"), str(fixes), "--protect", "note"]) == 0
+
+
+def test_a_replacement_that_recreates_old_is_refused():
+    j = job("v", description="aab")
+    assert fj.apply_fix(j, fix("v", "description", "ab", "b")).startswith("not idempotent")
+    assert j["description"] == "aab"
+    # new text that contains old is the already-applied rule's case, not this one
+    j = job("v", description="x ab y")
+    assert fj.apply_fix(j, fix("v", "description", "ab", "abc")) == ""
 
 
 def test_overlapping_matches_count_as_more_than_one():
