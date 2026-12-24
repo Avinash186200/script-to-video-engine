@@ -80,6 +80,15 @@ def test_non_latin_hashtags_pass():
     assert hg.check_hashtags(tags, CFG) == []
 
 
+def test_hindi_hashtags_with_zero_width_joiners_pass():
+    tags = line()
+    tags[0] = "#\u0915\u094d\u200d\u0937\u0947\u0924\u094d\u0930"   # Devanagari with a zero-width joiner
+    tags[1] = "#\u0930\u094d\u200c\u092f\u093e\u0924\u094d\u0930\u093e"   # with a zero-width non-joiner
+    assert hg.check_hashtags(tags, CFG) == []
+    tags[2] = "#Phone\u200bTips"   # a zero-width space is still not allowed
+    assert hg.check_hashtags(tags, CFG) == [f"{tags[2]}: only letters, digits and _ after the #"]
+
+
 def test_banned_words_match_inside_a_hashtag_case_insensitively():
     tags = line()
     tags[0] = "#ExampleBrandOffer"
@@ -116,6 +125,31 @@ def test_config_overrides_and_unknown_keys(tmp_path):
     with pytest.raises(ValueError, match="unknown key"):
         hg.load_gate(p)
     assert hg.load_gate() == {**hg.DEFAULTS, "banned": []}
+
+
+@pytest.mark.parametrize("data, message", [
+    ({"banned": "acme"}, "banned must be a list of strings"),
+    ({"banned": ["ok", 3]}, "banned must be a list of strings"),
+    ({"min_hashtags": "20"}, "min_hashtags must be a whole number"),
+    ({"max_len": 26.5}, "max_len must be a whole number"),
+    ({"min_tags": True}, "min_tags must be a whole number"),
+    ({"tag_cap": -1}, "tag_cap must be a whole number of 0 or more"),
+    ({"min_hashtags": 31}, "min_hashtags \\(31\\) is more than max_hashtags \\(30\\)"),
+    ({"tail": "#Shorts"}, "tail must be a list of strings"),
+    ({"tail": ["Shorts"]}, "tail entries must be hashtags"),
+])
+def test_config_types_are_checked(tmp_path, data, message):
+    p = tmp_path / "g.json"
+    p.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match=message):
+        hg.load_gate(p)
+
+
+def test_cli_exits_2_on_a_bad_config(tmp_path, capsys):
+    p = tmp_path / "g.json"
+    p.write_text(json.dumps({"min_hashtags": "20"}), encoding="utf-8")
+    assert hg.main([str(EXAMPLE / "videos"), "--config", str(p)]) == 2
+    assert "min_hashtags must be a whole number" in capsys.readouterr().err
 
 
 # ------------------------------------------------------------------ CLI

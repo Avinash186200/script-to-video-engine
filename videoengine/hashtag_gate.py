@@ -9,7 +9,7 @@ Hashtag line (the last paragraph of the description, every word starting with ``
 - it exists, and nothing comes after it;
 - between ``min_hashtags`` and ``max_hashtags`` hashtags (default 20-30);
 - each one: ``min_len``-``max_len`` characters after the ``#`` (default 3-26), only letters, marks, digits and
-  ``_`` (so Devanagari and other scripts work), not only digits;
+  ``_``, plus the zero-width joiner and non-joiner (so Devanagari and other scripts work), not only digits;
 - no duplicates (case-insensitive) and no banned word inside any hashtag (``banned``, lowercase substrings, for
   brand or private names);
 - it ends with ``tail``, in order (default ``["#Shorts"]``).
@@ -60,8 +60,29 @@ def load_gate(path: str | Path | None = None) -> dict:
         if extra:
             raise ValueError(f"{path}: unknown key(s) {', '.join(extra)}")
         cfg.update(data)
-    cfg["banned"] = [str(b).lower() for b in cfg["banned"] if str(b).strip()]
+    _validate(cfg, path or "gate config")
+    cfg["banned"] = [b.lower() for b in cfg["banned"] if b.strip()]
     return cfg
+
+
+_INTS = ("min_hashtags", "max_hashtags", "min_len", "max_len", "min_tags", "max_tags", "tag_cap")
+
+
+def _validate(cfg: dict, where) -> None:
+    """Every limit a whole number of 0 or more, each min at most its max, ``tail`` and ``banned`` lists of text."""
+    for k in _INTS:
+        v = cfg[k]
+        if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+            raise ValueError(f"{where}: {k} must be a whole number of 0 or more, got {v!r}")
+    for lo, hi in (("min_hashtags", "max_hashtags"), ("min_len", "max_len"), ("min_tags", "max_tags")):
+        if cfg[lo] > cfg[hi]:
+            raise ValueError(f"{where}: {lo} ({cfg[lo]}) is more than {hi} ({cfg[hi]})")
+    for k in ("tail", "banned"):
+        if not isinstance(cfg[k], list) or not all(isinstance(x, str) for x in cfg[k]):
+            raise ValueError(f"{where}: {k} must be a list of strings, got {cfg[k]!r}")
+    bad = [t for t in cfg["tail"] if not t.startswith("#") or len(t) < 2 or " " in t]
+    if bad:
+        raise ValueError(f"{where}: tail entries must be hashtags, got {bad[0]!r}")
 
 
 def _is_hashtag(word: str) -> bool:
@@ -77,8 +98,12 @@ def hashtag_line(description: str) -> list[str] | None:
     return words if all(_is_hashtag(w) for w in words) else None
 
 
+# Zero-width non-joiner and joiner: Indic scripts use them inside words to pick a letter form.
+_JOINERS = {"\u200c", "\u200d"}
+
+
 def _body_ok(body: str) -> bool:
-    return all(ch == "_" or unicodedata.category(ch)[0] in "LMN" for ch in body)
+    return all(ch == "_" or ch in _JOINERS or unicodedata.category(ch)[0] in "LMN" for ch in body)
 
 
 def check_hashtags(tags: list[str], cfg: dict | None = None) -> list[str]:
