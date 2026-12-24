@@ -102,7 +102,8 @@ Text fixes are data, never prose to retype:
 The coordinator applies an audit in this order, so a half-applied state is never live:
 
 1. **Apply the text fixes** with `fixes_json`. Each `old` must occur exactly once; one failed fix and that file is
-   not written. Markers and file names are protected fields: a text fix cannot change them.
+   not written. `id`, `file` and `audit_marker` are always protected fields (and `captions` and `cover` by
+   default): a text fix cannot change them.
 2. **Run the gate** (`hashtag_gate`) on the fixed metadata.
 3. **Set the marker** (`audit_marker`) from the audit, and check the MD5 it names against the staged file. A
    different MD5 means the file changed after the audit: stop.
@@ -142,14 +143,16 @@ python -m videoengine.fixes_json videos/ growth/preair_review.md               #
 python -m videoengine.fixes_json videos/ growth/preair_review.md --write --tag preair0105
 ```
 
-A fix that was already applied no longer finds its `old` text, so it fails instead of applying twice. Running the
-same review again is safe.
+A fix that was already applied fails instead of applying twice: either its `old` text is gone, or, when `new`
+contains `old` (hashtags added before `#Shorts`, words added around a phrase), its `new` text is already in the
+field and the fix fails as "already applied". Matches are counted overlapping, so `aa` in `aaa` is two and fails.
+Running the same review again is safe.
 
 ## The gate before upload
 
 The last step before an upload is `hashtag_gate`. With the defaults it wants the description to end in a line of
-20-30 hashtags (each 3-26 characters after the `#`, letters, digits and `_` only, no duplicates, no banned word,
-ending `#Shorts`) and 16-25 tags within Studio's 500-character count. Every limit is data
+20-30 hashtags (each 3-26 characters after the `#`, letters, marks, digits and `_` only, plus the zero-width
+joiner and non-joiner that Indic scripts use, no duplicates, no banned word, ending `#Shorts`) and 16-25 tags within Studio's 500-character count. Every limit is data
 (`examples/parallel_builders/gate.example.json`). The upload run stops on exit code 1.
 
 ## Worked example
@@ -248,6 +251,7 @@ the first backup shows one row with a new time, in its old place, and one row ad
 - The tools check structure, not truth. Facts, tone and whether a fix is right are the auditor's job.
 - `shared_files` is not a lock. It keeps each edit small and refuses unsafe ones, but two writers at the same
   moment can still race; that is why the coordinator is the one writer for shared state.
+- `retime` checks that a time is a real date and time (`2026-13-45 99:99` is refused), not only its shape.
 - `retime` treats a time as taken when any row uses it, whatever its language. Queues that share slot times across
   languages need their own rule.
 - `fixes_json` refuses files whose layout it would change (for example, lists on one line). `--allow-reformat`
