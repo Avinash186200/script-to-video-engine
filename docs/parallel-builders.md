@@ -102,8 +102,8 @@ Text fixes are data, never prose to retype:
 The coordinator applies an audit in this order, so a half-applied state is never live:
 
 1. **Apply the text fixes** with `fixes_json`. Each `old` must occur exactly once; one failed fix and that file is
-   not written. `id`, `file` and `audit_marker` are always protected fields (and `captions` and `cover` by
-   default): a text fix cannot change them.
+   not written. `id`, `file`, `captions`, `cover` and `audit_marker` are protected fields: a text fix cannot
+   change them. `--protect` adds fields to that list; nothing removes one.
 2. **Run the gate** (`hashtag_gate`) on the fixed metadata.
 3. **Set the marker** (`audit_marker`) from the audit, and check the MD5 it names against the staged file. A
    different MD5 means the file changed after the audit: stop.
@@ -146,13 +146,15 @@ python -m videoengine.fixes_json videos/ growth/preair_review.md --write --tag p
 A fix that was already applied fails instead of applying twice: either its `old` text is gone, or, when `new`
 contains `old` (hashtags added before `#Shorts`, words added around a phrase), its `new` text is already in the
 field and the fix fails as "already applied". Matches are counted overlapping, so `aa` in `aaa` is two and fails.
+A replacement that would leave `old` in the result (`aab` with `ab` -> `b` gives `ab`) fails as not idempotent.
 Running the same review again is safe.
 
 ## The gate before upload
 
 The last step before an upload is `hashtag_gate`. With the defaults it wants the description to end in a line of
 20-30 hashtags (each 3-26 characters after the `#`, letters, marks, digits and `_` only, plus the zero-width
-joiner and non-joiner that Indic scripts use, no duplicates, no banned word, ending `#Shorts`) and 16-25 tags within Studio's 500-character count. Every limit is data
+joiner and non-joiner that Indic scripts use, with at least one letter or digit, no duplicates, no banned word,
+ending `#Shorts`) and 16-25 tags within Studio's 500-character count. Every limit is data
 (`examples/parallel_builders/gate.example.json`). The upload run stops on exit code 1.
 
 ## Worked example
