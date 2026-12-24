@@ -26,7 +26,7 @@ Everything else here is process: who may write what, and in which order.
 
 ## Rule 1: one prefix per builder
 
-Every builder gets a short prefix (`b3_`, `trhail_`, the item code) in its brief, and every file it creates
+Every builder gets a short prefix (`b3_`, `hail_`, the item code) in its brief, and every file it creates
 carries it: scene scripts, staging folders, scratch frames, logs. Two builders can then never write the same
 path, and a reviewer can tell at a glance whose file a file is.
 
