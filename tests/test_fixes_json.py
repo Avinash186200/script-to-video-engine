@@ -178,6 +178,35 @@ def test_write_keeps_the_file_format(tmp_path, kw):
     assert path.read_bytes() == expected
 
 
+# Hand-written bytes, not made with json.dumps, so the format check does not test json.dumps against itself.
+BOM_CRLF_BEFORE = (b'\xef\xbb\xbf[\r\n  {\r\n    "id": "v1",\r\n    "description": "Line one.",\r\n'
+                   b'    "tags": [\r\n      "a"\r\n    ]\r\n  }\r\n]\r\n')
+BOM_CRLF_AFTER = (b'\xef\xbb\xbf[\r\n  {\r\n    "id": "v1",\r\n    "description": "Line 1.",\r\n'
+                  b'    "tags": [\r\n      "a"\r\n    ]\r\n  }\r\n]\r\n')
+INDENT4_BEFORE = ('{\n    "jobs": [\n        {\n            "id": "v1",\n'
+                  '            "description": "फ़ोन की storage भरी है।",\n            "tags": []\n        }\n    ]\n}\n'
+                  ).encode("utf-8")
+INDENT4_AFTER = ('{\n    "jobs": [\n        {\n            "id": "v1",\n'
+                 '            "description": "फ़ोन की storage भर गई है।",\n            "tags": []\n        }\n    ]\n}\n'
+                 ).encode("utf-8")
+ESCAPED_BEFORE = b'[\n  {\n    "id": "v1",\n    "title": "\\u092b\\u093c\\u094b\\u0928 tips"\n  }\n]'
+ESCAPED_AFTER = b'[\n  {\n    "id": "v1",\n    "title": "\\u092b\\u093c\\u094b\\u0928 tricks"\n  }\n]'
+
+
+@pytest.mark.parametrize("before, after, f", [
+    (BOM_CRLF_BEFORE, BOM_CRLF_AFTER, fix("v1", "description", "one", "1")),
+    (INDENT4_BEFORE, INDENT4_AFTER, fix("v1", "description", "भरी है", "भर गई है")),
+    (ESCAPED_BEFORE, ESCAPED_AFTER, fix("v1", "title", "tips", "tricks")),
+], ids=["bom-crlf", "indent-4-utf8", "escapes-no-final-newline"])
+def test_write_matches_hand_written_bytes(tmp_path, before, after, f):
+    path = tmp_path / "jobs.json"
+    path.write_bytes(before)
+    r = fj.apply_to_file(path, [f], write=True, tag="t")
+    assert r.written and not r.refused, r
+    assert path.read_bytes() == after
+    assert path.with_name("jobs.json.before_t").read_bytes() == before
+
+
 def test_a_file_in_another_layout_is_refused_unless_allowed(tmp_path):
     folder = tmp_path / "a"
     folder.mkdir()
