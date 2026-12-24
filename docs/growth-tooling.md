@@ -325,12 +325,22 @@ It reads one file and makes no network call. The exit code is 2, with a one-line
 unreadable file, a missing required column, two columns with one meaning, a bad number or date, bad `--from`,
 `--to` or `--min-n`) or when `--out` is the input file.
 
+## Review fixes, shared files and the upload gate
+
+When several builders work at once, three tools enforce the mechanical rules: `fixes_json` applies an audit's or
+a pre-air review's text fixes (each `old` must occur exactly once, the file keeps its format, a backup is made
+first), `shared_files` keeps the queue and logs append-only (a queue edit changes one row's time and nothing
+else), and `hashtag_gate` checks every job's hashtag line and tags before upload. The rules they belong to, a
+worked example on `examples/parallel_builders/` and checklists are in [parallel-builders.md](parallel-builders.md).
+
 ## Sample inputs
 
 - `examples/lessons/arch_evolution.py`: a full ten-minute lesson on how AI assistant architecture evolves.
 - `examples/shorts/s48`-`s52`: five Shorts cut from that lesson.
 - `examples/*.example.csv` / `*.example.json`: one input file for each tool above.
 - `examples/seo_update/` and `examples/trend_sweep/`: the inputs for the SEO update and the trend sweep.
+- `examples/parallel_builders/`: one fictional staged item (`videos/tip_07/jobs.json`), an audit with fixes as
+  JSON (`review.example.md`) and the gate settings (`gate.example.json`).
 - `examples/weekly_review/metrics.example.csv`: 27 made-up videos in three series, with Studio-style headers, a
   `Total` row and a few missing values, for the weekly review.
 
@@ -347,4 +357,6 @@ changes, unchanged fields left out, CRLF, Devanagari titles, missing fields, eve
 missing schemes, urgency steps, duplicate detection, the score breakdown and cap, every decision rule, the timely
 check, the output formats and the CLI. `tests/test_weekly_review.py` covers the weekly review: header aliases,
 missing values, number and date parsing, medians, subscribers per 1,000 views, grouping, the small-sample warning,
-each keep / try / drop rule, the Markdown output and the CLI. No rendering, no network.
+each keep / try / drop rule, the Markdown output and the CLI. `tests/test_fixes_json.py`, `tests/test_hashtag_gate.py`
+and `tests/test_shared_files.py` cover the exact-once fix rules, format keeping (indent, BOM, CRLF, escapes), backups,
+the hashtag and tag rules, append-only and time-only edits and the three CLIs. No rendering, no network.

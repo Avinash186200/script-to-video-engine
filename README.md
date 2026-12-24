@@ -161,6 +161,9 @@ python -m videoengine.seo_update examples/seo_update/videos examples/seo_update/
 python -m videoengine.trend_sweep examples/trend_sweep/candidates.example.csv --config examples/trend_sweep/config.example.json \
     --titles examples/trend_sweep/stock_titles.example.txt --queue examples/trend_sweep/queue.example.csv --today 2026-01-05   # daily sweep
 python -m videoengine.weekly_review examples/weekly_review/metrics.example.csv --week "5-11 Jan 2026"   # weekly review
+python -m videoengine.fixes_json examples/parallel_builders/videos examples/parallel_builders/review.example.md   # review fixes (dry run)
+python -m videoengine.hashtag_gate examples/parallel_builders/videos --config examples/parallel_builders/gate.example.json   # pre-upload gate
+python -m videoengine.shared_files retime queue.csv tip_07_en "2026-01-06 12:30" --tag move0106   # one queue row, time only
 ```
 
 | Tool | Input | Output |
@@ -177,6 +180,9 @@ python -m videoengine.weekly_review examples/weekly_review/metrics.example.csv -
 | `daily_cap` | CSV upload queue + caps, slots, priority order | per-day counts and moves (`--write` rewrites the queue) |
 | `seo_update` | folder of `jobs.json` + proposed title/description/tag changes (JSON or CSV) | metadata-only diff as JSON: per video and field, old -> new, with failed checks |
 | `trend_sweep` | candidate topics (CSV or JSON) + official domains + stock titles (+ the upload queue) | ranked research table (Markdown, CSV or JSON) with a score breakdown and BUILD / MOVE / SKIP per topic, plus queued items that air after their event |
+| `fixes_json` | folder of `jobs.json` + fixes as JSON (or ```` ```json ```` blocks in a Markdown review) | each fix applied only if its old text occurs exactly once; file format kept; dry run unless `--write --tag` (backup `.before_<tag>`) |
+| `hashtag_gate` | folder of `jobs.json` (+ a gate JSON) | per job: hashtag line (count, length, characters, duplicates, banned words, tail) and tag problems; exit 1 on any |
+| `shared_files` | a shared file (the upload queue, a log) | append-only lines, or one queue row moved to a new time in place; LF kept, backup first |
 | `weekly_review` | per-video metrics CSV (title, series, language, published, views, engaged views, stayed %, avg % viewed, subscribers, traffic source) | Markdown (or JSON) weekly review: retention, swipe rate, subscribers by series, medians by series, language, weekday and slot, small-sample warnings, keep / try / drop per series |
 
 Which long video a Short links to is looked up from data: the script's `related_video`, then the config by id or
@@ -222,6 +228,16 @@ All videos: median stayed 60.9%, 1.21 subscribers per 1,000 views. Synthetic dat
 work, not a real channel. The weekly routine is in [docs/weekly-review-template.md](docs/weekly-review-template.md);
 the rules in [docs/growth-tooling.md](docs/growth-tooling.md#weekly-analytics-review).
 
+### Parallel builders
+
+Several builders can work at once if the rules are written down and the mechanical ones are enforced. Each builder
+uses its own file prefix and stops at STAGED; an independent, read-only auditor gives PUBLISH-OK or sends text
+fixes as JSON; the coordinator applies the fixes, sets the markers and swaps the staged files in, keeping the
+originals. `fixes_json` applies a fix only when its old text occurs exactly once and keeps each file's format, so
+the diff is only the fixed lines. `shared_files` keeps shared files append-only and lets a queue edit change one
+row's time and nothing else. `hashtag_gate` stops an upload without a full hashtag line and tag list. The rules,
+the re-cut lane, a worked example and checklists are in [docs/parallel-builders.md](docs/parallel-builders.md).
+
 ## Layout
 
 ```
@@ -243,9 +259,12 @@ videoengine/
     seo_update.py   metadata-only diff of proposed SEO changes against jobs.json
     trend_sweep.py  daily sweep: official-source rule, stock duplicate check, scored BUILD/MOVE/SKIP table
     weekly_review.py  weekly analytics review: retention, swipe rate, subscribers by series, keep/try/drop
-examples/           lesson_example.py · short_example.py · lessons/ · shorts/ · seo_update/ · trend_sweep/ · weekly_review/ · *.example.csv/json inputs
-tests/              test_check_mode.py (rendering) · test_growth_tools.py, test_shorts_standard.py, test_daily_cap.py, test_seo_update.py, test_trend_sweep.py, test_weekly_review.py
-docs/               README.md (index) · how-it-works.md · growth-tooling.md · trend-sweep-template.md · weekly-review-template.md · the four preview images
+    fixes_json.py   apply reviewed exact-once text fixes to jobs.json, keeping the file format
+    hashtag_gate.py hashtag line and tag checks before upload
+    shared_files.py append-only lines and time-only queue edits, with backups
+examples/           lesson_example.py · short_example.py · lessons/ · shorts/ · seo_update/ · trend_sweep/ · weekly_review/ · parallel_builders/ · *.example.csv/json inputs
+tests/              test_check_mode.py (rendering) · test_growth_tools.py, test_shorts_standard.py, test_daily_cap.py, test_seo_update.py, test_trend_sweep.py, test_weekly_review.py, test_fixes_json.py, test_hashtag_gate.py, test_shared_files.py
+docs/               README.md (index) · how-it-works.md · growth-tooling.md · trend-sweep-template.md · weekly-review-template.md · parallel-builders.md · the four preview images
 channel.example.json  copy to channel.json (git-ignored) for the growth tools
 output/             created by the engines, git-ignored
 banned_words.example.txt   copy to banned_words.txt (git-ignored) to switch on the private-word check
